@@ -78,6 +78,11 @@ data:
 		require.NotNil(t, tools)
 		require.Len(t, tools.Tools, 1)
 		assert.Equal(t, "diff_k8s_manifests", tools.Tools[0].Name)
+		assert.Equal(t, &mcp.ToolAnnotations{
+			ReadOnlyHint:   true,
+			IdempotentHint: true,
+			OpenWorldHint:  new(false),
+		}, tools.Tools[0].Annotations)
 	})
 
 	for _, tc := range []struct {

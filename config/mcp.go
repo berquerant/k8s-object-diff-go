@@ -50,6 +50,11 @@ func (c *Config) NewMCPServer() *mcp.Server {
 	tool := &mcp.Tool{
 		Name:        "diff_k8s_manifests",
 		Description: "Compare Kubernetes manifests by object ID and return structured diff results in text, markdown, or yaml format.",
+		Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint:   true,
+			IdempotentHint: true,
+			OpenWorldHint:  new(false),
+		},
 	}
 
 	mcp.AddTool(s, tool, func(ctx context.Context, req *mcp.CallToolRequest, params DiffToolParams) (*mcp.CallToolResult, DiffToolResult, error) {
