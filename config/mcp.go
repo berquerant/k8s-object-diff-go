@@ -75,10 +75,29 @@ func (c *Config) RunMCP(ctx context.Context) error {
 	return s.Run(ctx, t)
 }
 
+const maxMCPOutputBytes = 50 * 1024 * 1024 // 50MB
+
+type limitedBuffer struct {
+	buf   bytes.Buffer
+	limit int
+}
+
+func (l *limitedBuffer) Write(p []byte) (int, error) {
+	if l.buf.Len()+len(p) > l.limit {
+		return 0, fmt.Errorf("output exceeds maximum allowed size of %d bytes", l.limit)
+	}
+	return l.buf.Write(p)
+}
+
+func (l *limitedBuffer) String() string {
+	return l.buf.String()
+}
+
 func (c *Config) runDiffTool(ctx context.Context, params DiffToolParams) (DiffToolResult, error) {
 	// Create a deep copy of config and apply param overrides
 	cfg := c.Clone()
 	cfg.MCP = true
+	cfg.DiffCommand = "" // Always use builtin differ in MCP mode to avoid subprocess/temp-file I/O
 
 	if err := cfg.applyOverrides(params); err != nil {
 		return DiffToolResult{}, err
@@ -88,8 +107,8 @@ func (c *Config) runDiffTool(ctx context.Context, params DiffToolParams) (DiffTo
 		cfg.Labels = []string{"left", "right"}
 	}
 
-	var buf bytes.Buffer
-	err := cfg.runWithReaders(ctx, &buf, strings.NewReader(params.Left), strings.NewReader(params.Right))
+	buf := &limitedBuffer{limit: maxMCPOutputBytes}
+	err := cfg.runWithReaders(ctx, buf, strings.NewReader(params.Left), strings.NewReader(params.Right))
 	hasDiff := false
 	if err != nil {
 		if errors.Is(err, ErrDiffFound) {
@@ -106,6 +125,7 @@ func (c *Config) runDiffTool(ctx context.Context, params DiffToolParams) (DiffTo
 }
 
 func (cfg *Config) applyOverrides(params DiffToolParams) error {
+	isZeroDefaults := cfg.Separator == "" && cfg.Indent == 0 && cfg.Out == ""
 	if cfg.Separator == "" {
 		cfg.Separator = ">"
 	}
@@ -117,7 +137,7 @@ func (cfg *Config) applyOverrides(params DiffToolParams) error {
 	}
 	if params.Context != nil {
 		cfg.Context = *params.Context
-	} else if cfg.Context == 0 {
+	} else if isZeroDefaults && cfg.Context == 0 {
 		cfg.Context = 3
 	}
 	if params.Separator != "" {

@@ -1,7 +1,6 @@
 #!/bin/bash
 
-set -e
-set -o pipefail
+set -euo pipefail
 
 readonly d="$(cd "$(dirname "$0")" || exit 1 ; pwd)"
 readonly root="$(cd "${d}/.." || exit 1 ; pwd)"
@@ -73,7 +72,8 @@ Key parameters:
 - \`ignoreMatchingLines\`, \`ignoreFields\`, \`ignoreLabels\`, \`ignoreAnnotations\`, \`ignoreManagedFields\`, \`ignoreStatus\`.
 
 Security constraints in MCP mode:
-- \`left\` and \`right\` accept inline YAML content only (max 50MB per input).
+- \`left\` and \`right\` accept inline YAML content only (max 50MB per input), and rendered output is capped at 50MB.
+- External diff commands (\`--diff-cmd\` / \`OBJDIFF_DIFF_CMD\`) are disabled; the built-in differ is always used.
 - Template file references (\`@file\`) are disabled; pass inline templates only.
 - \`yq\` filters run with environment, file, and system operations disabled and only allow safe \`del(...)\` path expressions.
 README_EOF

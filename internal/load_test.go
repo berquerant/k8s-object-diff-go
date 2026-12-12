@@ -189,6 +189,17 @@ func TestLoadObjectFromMap_Invalid(t *testing.T) {
 				},
 			},
 		},
+		{
+			title: "non-string namespace",
+			obj: map[string]any{
+				"apiVersion": "apps/v1",
+				"kind":       "Deployment",
+				"metadata": map[string]any{
+					"name":      "test",
+					"namespace": 123,
+				},
+			},
+		},
 	} {
 		t.Run(tc.title, func(t *testing.T) {
 			got, err := internal.LoadObjectFromMap(context.TODO(), marshaler, tc.obj)

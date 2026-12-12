@@ -105,6 +105,9 @@ func (y *YamlUnmarshaler[T]) Unmarshal(ctx context.Context) ([]T, error) {
 		case *ast.CommentNode, *ast.CommentGroupNode:
 			slog.Debug("skip to load document due to comment only", slog.Int("index", i))
 			continue
+		case *ast.NullNode:
+			slog.Debug("skip to load document due to null", slog.Int("index", i))
+			continue
 		}
 		t := new(T)
 		decoder := yaml.NewDecoder(bytes.NewReader(nil), decoderOpts...)

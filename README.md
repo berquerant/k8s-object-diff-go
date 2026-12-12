@@ -82,7 +82,7 @@ No changes.
 
 Formats diff output using a Go template string or file (`@file`, `@@` to escape leading `@`) specified via `--template` (`-T`).
 `--template` is required for template mode and cannot be used with other modes.
-Hermetic Sprig template functions (https://masterminds.github.io/sprig/) are available (`env`, `expandenv`, and non-deterministic functions such as `now`/`uuidv4` are disabled for safety and reproducibility).
+Hermetic Sprig template functions (https://masterminds.github.io/sprig/) are available (`env`, `expandenv`, and non-deterministic functions such as `now`/`uuidv4` are disabled; `repeat` and `until` are bounded, and `@file` template reads are limited to 1MB for safety).
 
 #### Template Variables
 
@@ -140,8 +140,8 @@ Otherwise 2.
 objdiff supports filtering lines, fields, labels, and annotations:
 - Line filter (`-i`, `--ignore-matching-lines`): ignores lines matching regular expressions.
 - Field filter (`-f`, `--ignore-field`): ignores fields by path (e.g. `status`, `metadata.managedFields`) or single yq deletion expressions (e.g. `del(.status)`); only safe path deletion expressions are allowed, with yq env/file/system operations disabled.
-- Label filter (`-l`, `--ignore-label`): ignores labels across metadata and nested pod templates by key.
-- Annotation filter (`-a`, `--ignore-annotation`): ignores annotations across metadata and nested pod templates by key.
+- Label filter (`-l`, `--ignore-label`): ignores matching keys under any `labels` map across the manifest (including `metadata` and nested templates).
+- Annotation filter (`-a`, `--ignore-annotation`): ignores matching keys under any `annotations` map across the manifest (including `metadata` and nested templates).
 - Shortcut flags:
   - `-m`, `--ignore-managed-fields`: shortcut for `-f metadata.managedFields`.
   - `-s`, `--ignore-status`: shortcut for `-f status`.
@@ -153,7 +153,7 @@ objdiff -x diff left.yml right.yml
 ```
 invokes (per object; for `-o id`, only the file name/label is passed to `--label`)
 ```shell
-diff --unified=3 --color=never --label 'left.yml <objectID>' --label 'right.yml <objectID>' LEFT_FILE RIGHT_FILE
+diff --unified=3 --color=never --label 'left.yml <objectID>' --label 'right.yml <objectID>' -- LEFT_FILE RIGHT_FILE
 ```
 
 ```shell
@@ -161,7 +161,7 @@ OBJDIFF_DIFF_CMD='diff' objdiff -c -C 5 left.yml right.yml
 ```
 invokes
 ```shell
-diff --unified=5 --color=always --label 'left.yml <objectID>' --label 'right.yml <objectID>' LEFT_FILE RIGHT_FILE
+diff --unified=5 --color=always --label 'left.yml <objectID>' --label 'right.yml <objectID>' -- LEFT_FILE RIGHT_FILE
 ```
 
 Note: `--diff-cmd` / `OBJDIFF_DIFF_CMD` is split by whitespace; shell quoting is not supported.
@@ -250,6 +250,7 @@ Key parameters:
 - `ignoreMatchingLines`, `ignoreFields`, `ignoreLabels`, `ignoreAnnotations`, `ignoreManagedFields`, `ignoreStatus`.
 
 Security constraints in MCP mode:
-- `left` and `right` accept inline YAML content only (max 50MB per input).
+- `left` and `right` accept inline YAML content only (max 50MB per input), and rendered output is capped at 50MB.
+- External diff commands (`--diff-cmd` / `OBJDIFF_DIFF_CMD`) are disabled; the built-in differ is always used.
 - Template file references (`@file`) are disabled; pass inline templates only.
 - `yq` filters run with environment, file, and system operations disabled and only allow safe `del(...)` path expressions.

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"text/template"
 
 	sprig "github.com/Masterminds/sprig/v3"
@@ -298,13 +299,49 @@ func (p *diffPrinter) renderMarkdownTitle() (string, error) {
 	if err := tmpl.Execute(&buf, data); err != nil {
 		return "", fmt.Errorf("failed to execute markdown title template: %w", err)
 	}
-	return buf.String(), nil
+	return sanitizeMarkdownTitle(buf.String()), nil
 }
+
+func sanitizeMarkdownTitle(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", " ")
+	s = strings.ReplaceAll(s, "\r", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	return s
+}
+
+const (
+	maxTemplateFileBytes   = 1 * 1024 * 1024 // 1MB
+	maxTemplateRepeatBytes = 1 * 1024 * 1024 // 1MB
+	maxTemplateUntilCount  = 100000
+)
 
 func safeSprigFuncMap() template.FuncMap {
 	funcs := sprig.HermeticTxtFuncMap()
 	delete(funcs, "env")
 	delete(funcs, "expandenv")
+	funcs["repeat"] = func(count int, str string) (string, error) {
+		if count <= 0 || str == "" {
+			return "", nil
+		}
+		if len(str) > maxTemplateRepeatBytes/count {
+			return "", fmt.Errorf("repeat output exceeds maximum allowed size of %d bytes", maxTemplateRepeatBytes)
+		}
+		return strings.Repeat(str, count), nil
+	}
+	funcs["until"] = func(count int) ([]int, error) {
+		if count > maxTemplateUntilCount || count < -maxTemplateUntilCount {
+			return nil, fmt.Errorf("until count %d exceeds maximum allowed count of %d", count, maxTemplateUntilCount)
+		}
+		step := 1
+		if count < 0 {
+			step = -1
+		}
+		var res []int
+		for i := 0; i != count; i += step {
+			res = append(res, i)
+		}
+		return res, nil
+	}
 	return funcs
 }
 
@@ -321,9 +358,19 @@ func resolveTemplate(input string, allowFile bool) (string, error) {
 			return "", errors.New("empty template file path")
 		}
 		filePath = filepath.Clean(filePath)
-		b, err := os.ReadFile(filePath)
+		f, err := os.Open(filePath)
 		if err != nil {
 			return "", fmt.Errorf("failed to read template file %q: %w", filePath, err)
+		}
+		defer func() {
+			_ = f.Close()
+		}()
+		b, err := io.ReadAll(io.LimitReader(f, maxTemplateFileBytes+1))
+		if err != nil {
+			return "", fmt.Errorf("failed to read template file %q: %w", filePath, err)
+		}
+		if len(b) > maxTemplateFileBytes {
+			return "", fmt.Errorf("template file %q exceeds maximum allowed size of %d bytes", filePath, maxTemplateFileBytes)
 		}
 		return string(b), nil
 	}
@@ -376,20 +423,14 @@ func (p *diffPrinter) printTemplateDiff(ctx context.Context) error {
 	return ErrDiffFound
 }
 
-func (p *diffPrinter) printMarkdownDiff(ctx context.Context) error {
-	title, err := p.renderMarkdownTitle()
-	if err != nil {
-		return err
-	}
-
-	const (
-		summaryTmpl = `{{ .Heading }} {{ .Title }}
+const (
+	markdownSummaryTmplSource = `{{ .Heading }} {{ .Title }}
 
 | **{{ .AddLabel }}** | **{{ .ChangeLabel }}** | **{{ .DestroyLabel }}** |
 | :---: | :---: | :---: |
 | {{ .Add }} | {{ .Change }} | {{ .Destroy }} |
 `
-		diffTmpl = `{{ range . }}
+	markdownDiffTmplSource = `{{ range . }}
 <details>
 <summary><b>{{ .DiffType }}</b> <code>{{ .ID }}</code></summary>
 
@@ -398,7 +439,27 @@ func (p *diffPrinter) printMarkdownDiff(ctx context.Context) error {
 
 </details>
 {{ end }}`
-	)
+)
+
+var (
+	markdownTemplatesOnce sync.Once
+	markdownSummaryTmpl   *template.Template
+	markdownDiffTmpl      *template.Template
+)
+
+func getMarkdownTemplates() (*template.Template, *template.Template) {
+	markdownTemplatesOnce.Do(func() {
+		markdownSummaryTmpl = template.Must(template.New("summary").Parse(markdownSummaryTmplSource))
+		markdownDiffTmpl = template.Must(template.New("diff").Parse(markdownDiffTmplSource))
+	})
+	return markdownSummaryTmpl, markdownDiffTmpl
+}
+
+func (p *diffPrinter) printMarkdownDiff(ctx context.Context) error {
+	title, err := p.renderMarkdownTitle()
+	if err != nil {
+		return err
+	}
 
 	heading := strings.Repeat("#", int(p.markdownHeadingLevel))
 	summaryNoDiff := fmt.Sprintf("%s %s\n\nNo changes.", heading, title)
@@ -432,18 +493,19 @@ func (p *diffPrinter) printMarkdownDiff(ctx context.Context) error {
 	stats := countDiffStats(diffs)
 	items := make([]Item, 0, len(diffs))
 	for _, d := range diffs {
+		diffStr := d.Diff
+		if diffStr != "" && !strings.HasSuffix(diffStr, "\n") {
+			diffStr += "\n"
+		}
 		items = append(items, Item{
 			ID:       escapeMarkdownHTML(d.Pair.ID),
-			Diff:     d.Diff,
+			Diff:     diffStr,
 			DiffType: escapeMarkdownHTML(d.Type.String()),
-			Fence:    markdownCodeFence(d.Diff),
+			Fence:    markdownCodeFence(diffStr),
 		})
 	}
 
-	summaryTemplate, err := template.New("summary").Parse(summaryTmpl)
-	if err != nil {
-		return fmt.Errorf("failed to parse markdown summary template: %w", err)
-	}
+	summaryTemplate, diffTemplate := getMarkdownTemplates()
 	if err := summaryTemplate.Execute(p.out, summaryData{
 		Heading:      heading,
 		Title:        title,
@@ -457,10 +519,6 @@ func (p *diffPrinter) printMarkdownDiff(ctx context.Context) error {
 		return fmt.Errorf("failed to execute markdown summary template: %w", err)
 	}
 
-	diffTemplate, err := template.New("diff").Parse(diffTmpl)
-	if err != nil {
-		return fmt.Errorf("failed to parse markdown diff template: %w", err)
-	}
 	if err := diffTemplate.Execute(p.out, items); err != nil {
 		return fmt.Errorf("failed to execute markdown diff template: %w", err)
 	}

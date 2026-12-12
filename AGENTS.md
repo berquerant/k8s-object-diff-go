@@ -226,4 +226,11 @@ When working on this codebase:
 4. **Golden Files & Documentation**: If output formatting or CLI help is updated, update golden test files via `make golden` and regenerate `README.md` via `make README.md`.
 5. **License Integrity**: If new dependencies are added to `go.mod`, update the third-party licenses report via `make NOTICE` (or `./bin/license.sh report > NOTICE`) and verify with `make check-licenses`.
 6. **Golden Test Structure**: When adding new E2E test cases under `tests/<case-name>/`, provide `left.yml`, `right.yml`, optional `arg.txt` (newline-delimited if multi-line, otherwise space-separated), optional `env.txt`, and optional `template.tmpl` (for `-T` / `--template` cases), then generate expected golden outputs (`.id`, `.idlist`, `.txt`, `.yml`, `.md`, or `.template`) using `make golden`.
+7. **Preserve Security & Resource-Limit Invariants**: Several defensive guardrails are enforced directly in code and must not be weakened or bypassed when modifying or extending features:
+   - **Template / Sprig (`config/mode.go`)**: `safeSprigFuncMap()` must remain based on `sprig.HermeticTxtFuncMap()` with `env` and `expandenv` deleted, and amplification-prone functions (`repeat` capped at `maxTemplateRepeatBytes`, `until` capped at `maxTemplateUntilCount`) must stay bounded. Template file reads (`@file`) are capped at `maxTemplateFileBytes` (1MB).
+   - **MCP Mode (`config/mcp.go`, `config/run.go`)**: Always force `cfg.DiffCommand = ""` (builtin differ only — never inherit `--diff-cmd` / `OBJDIFF_DIFF_CMD`), disable `@file` template references (`allowTemplateFile: !c.MCP`), and bound rendered output via `limitedBuffer` (`maxMCPOutputBytes`, 50MB).
+   - **yq Sandboxing (`internal/yq_filter.go`)**: Keep `DisableEnvOps = true`, `DisableFileOps = true`, `EnableSystemOps = false`, and the `allowedDeletePathOps` AST allowlist for `del(...)` expressions.
+   - **YAML Ingestion (`internal/yaml.go`)**: Keep `maxManifestReadLimit` (50MB) enforced via `io.LimitReader`.
+   - **Markdown Output (`config/mode.go`)**: Keep `escapeMarkdownHTML`, `sanitizeMarkdownTitle`, and dynamic `markdownCodeFence` with a guaranteed newline before closing fences.
+   - **External Differ (`internal/diff.go`)**: Keep `--` before temporary file arguments and create temp files with `0600` (`O_EXCL`) inside `os.MkdirTemp`.
 

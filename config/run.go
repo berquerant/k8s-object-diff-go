@@ -69,7 +69,7 @@ func (c *Config) resolveLabels(defaultLeft, defaultRight string) (string, string
 	}
 }
 
-func (c *Config) buildYqFilters() ([]*internal.YqFilter, error) {
+func (c *Config) buildYqFilter(indent int) (*internal.YqFilter, error) {
 	var yqFilters []*internal.YqFilter
 	appendFilter := func(f *internal.YqFilter) {
 		if f != nil && !f.IsEmpty() {
@@ -108,7 +108,9 @@ func (c *Config) buildYqFilters() ([]*internal.YqFilter, error) {
 		}
 		appendFilter(f)
 	}
-	return yqFilters, nil
+	combined := internal.CombineYqFilters(yqFilters...)
+	combined.SetIndent(indent)
+	return combined, nil
 }
 
 func (c *Config) runWithReaders(ctx context.Context, w io.Writer, leftReader, rightReader io.Reader) error {
@@ -126,12 +128,17 @@ func (c *Config) runWithReadersAndLabels(ctx context.Context, w io.Writer, leftR
 		return fmt.Errorf("ignore-matching-lines: %w", err)
 	}
 
-	yqFilters, err := c.buildYqFilters()
+	indent := c.Indent
+	if indent == 0 {
+		indent = 2
+	}
+
+	yqFilter, err := c.buildYqFilter(indent)
 	if err != nil {
 		return err
 	}
 
-	loader := newObjectLoader(c, lineFilter, yqFilters)
+	loader := newObjectLoader(c, indent, lineFilter, yqFilter)
 	leftMap, err := loader.loadFromReader(ctx, leftReader, left)
 	if err != nil {
 		return fmt.Errorf("left file: %s: %w", left, err)
@@ -165,7 +172,7 @@ func (c *Config) runWithReadersAndLabels(ctx context.Context, w io.Writer, leftR
 			c.Context,
 			c.Color,
 		),
-		marshaler:            internal.NewYamlMarshaler(c.Indent, false),
+		marshaler:            internal.NewYamlMarshaler(indent, false),
 		color:                c.Color,
 		diffContext:          c.Context,
 		left:                 left,
@@ -190,16 +197,16 @@ type objectLoader struct {
 	sep                  string
 	allowDuplicateMapKey bool
 	lineFilter           *internal.LineFilter
-	yqFilters            []*internal.YqFilter
+	yqFilter             *internal.YqFilter
 }
 
-func newObjectLoader(c *Config, lineFilter *internal.LineFilter, yqFilters []*internal.YqFilter) *objectLoader {
+func newObjectLoader(c *Config, indent int, lineFilter *internal.LineFilter, yqFilter *internal.YqFilter) *objectLoader {
 	return &objectLoader{
-		marshaler:            internal.NewYamlMarshaler(c.Indent, true),
+		marshaler:            internal.NewYamlMarshaler(indent, true),
 		sep:                  c.Separator,
 		allowDuplicateMapKey: c.AllowDuplicateKey,
 		lineFilter:           lineFilter,
-		yqFilters:            yqFilters,
+		yqFilter:             yqFilter,
 	}
 }
 
@@ -212,9 +219,12 @@ func (l *objectLoader) loadFromReader(ctx context.Context, r io.Reader, label st
 
 	objectMap := internal.NewObjectMap(l.sep)
 	for _, x := range objects {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("failed to load objects from %s: %w", label, err)
+		}
 		x.Body = l.lineFilter.Filter(x.Body)
-		for _, f := range l.yqFilters {
-			filteredBody, err := f.FilterBody(x.Body)
+		if !l.yqFilter.IsEmpty() {
+			filteredBody, err := l.yqFilter.FilterBody(x.Body)
 			if err != nil {
 				return nil, fmt.Errorf("failed to filter body in %s: %w", label, err)
 			}

@@ -17,10 +17,16 @@ type ObjectMeta struct {
 }
 
 func escapeSep(s, sep string) string {
-	if sep == "" || !strings.Contains(s, sep) {
+	if sep == "" {
 		return s
 	}
-	return strings.ReplaceAll(s, sep, `\`+sep)
+	if strings.Contains(s, `\`) {
+		s = strings.ReplaceAll(s, `\`, `\\`)
+	}
+	if sep != `\` && strings.Contains(s, sep) {
+		s = strings.ReplaceAll(s, sep, `\`+sep)
+	}
+	return s
 }
 
 func (s ObjectHeader) IntoID(sep string) string {
