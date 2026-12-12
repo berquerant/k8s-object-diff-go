@@ -80,7 +80,7 @@ No changes.
 
 Formats diff output using a Go template string or file (`@file`, `@@` to escape leading `@`) specified via `--template` (`-T`).
 `--template` is required for template mode and cannot be used with other modes.
-Hermetic Sprig template functions (https://masterminds.github.io/sprig/) are available (`env`, `expandenv`, and non-deterministic functions such as `now`/`uuidv4` are disabled for safety and reproducibility).
+Hermetic Sprig template functions (https://masterminds.github.io/sprig/) are available (`env`, `expandenv`, and non-deterministic functions such as `now`/`uuidv4` are disabled; `repeat` and `until` are bounded, and `@file` template reads are limited to 1MB for safety).
 
 #### Template Variables
 

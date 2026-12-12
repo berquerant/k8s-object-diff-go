@@ -82,7 +82,7 @@ No changes.
 
 Formats diff output using a Go template string or file (`@file`, `@@` to escape leading `@`) specified via `--template` (`-T`).
 `--template` is required for template mode and cannot be used with other modes.
-Hermetic Sprig template functions (https://masterminds.github.io/sprig/) are available (`env`, `expandenv`, and non-deterministic functions such as `now`/`uuidv4` are disabled for safety and reproducibility).
+Hermetic Sprig template functions (https://masterminds.github.io/sprig/) are available (`env`, `expandenv`, and non-deterministic functions such as `now`/`uuidv4` are disabled; `repeat` and `until` are bounded, and `@file` template reads are limited to 1MB for safety).
 
 #### Template Variables
 
@@ -250,6 +250,7 @@ Key parameters:
 - `ignoreMatchingLines`, `ignoreFields`, `ignoreLabels`, `ignoreAnnotations`, `ignoreManagedFields`, `ignoreStatus`.
 
 Security constraints in MCP mode:
-- `left` and `right` accept inline YAML content only (max 50MB per input).
+- `left` and `right` accept inline YAML content only (max 50MB per input), and rendered output is capped at 50MB.
+- External diff commands (`--diff-cmd` / `OBJDIFF_DIFF_CMD`) are disabled; the built-in differ is always used.
 - Template file references (`@file`) are disabled; pass inline templates only.
 - `yq` filters run with environment, file, and system operations disabled and only allow safe `del(...)` path expressions.
