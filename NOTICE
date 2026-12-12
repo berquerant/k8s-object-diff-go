@@ -2911,8 +2911,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## golang.org/x/net/html
 
 * Name: golang.org/x/net/html
-* Version: v0.62.0
-* License: [BSD-3-Clause](https://cs.opensource.google/go/x/net/+/v0.62.0:LICENSE)
+* Version: v0.63.0
+* License: [BSD-3-Clause](https://cs.opensource.google/go/x/net/+/v0.63.0:LICENSE)
 
 ```
 Copyright 2009 The Go Authors.
