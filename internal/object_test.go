@@ -65,6 +65,19 @@ func TestObjectHeader(t *testing.T) {
 			sep:  "-",
 			want: `apps/v1-Deployment-my\-ns-app\-name`,
 		},
+		{
+			title: "escape backslash before separator",
+			obj: internal.ObjectHeader{
+				APIVersion: "v1",
+				Kind:       "ConfigMap",
+				Metadata: internal.ObjectMeta{
+					Namespace: `ns\`,
+					Name:      `foo\>bar`,
+				},
+			},
+			sep:  ">",
+			want: `v1>ConfigMap>ns\\>foo\\\>bar`,
+		},
 	} {
 		t.Run(tc.title, func(t *testing.T) {
 			got := tc.obj.IntoID(tc.sep)

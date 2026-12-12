@@ -5,7 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/berquerant/k8s-object-diff-go/internal"
@@ -429,5 +432,116 @@ func TestDiffPrinterWriteError(t *testing.T) {
 			assert.ErrorIs(t, err, writeErr)
 		})
 	}
+}
+
+type staticDiffer struct {
+	diff string
+}
+
+func (d staticDiffer) Diff(_ context.Context, _ *internal.DiffRequest) (*internal.DiffResponse, error) {
+	return &internal.DiffResponse{Diff: d.diff}, nil
+}
+
+func TestMarkdownSecurityHardening(t *testing.T) {
+	t.Run("closing fence starts on a new line when diff lacks trailing newline", func(t *testing.T) {
+		var buf bytes.Buffer
+		differ := staticDiffer{diff: "--- left\n+++ right\n-a\n+b"} // no trailing newline
+		pair := &internal.ObjectPair{
+			ID: "v1>ConfigMap>default>cm",
+			Left: &internal.Object{
+				Body: "a",
+			},
+			Right: &internal.Object{
+				Body: "b",
+			},
+		}
+		p := &diffPrinter{
+			mode:                 OutModeMarkdown,
+			pairs:                []*internal.ObjectPair{pair},
+			differ:               differ,
+			objectDiffer:         internal.NewObjectDiffBuilder(differ, "left", "right", 3, false),
+			left:                 "left",
+			right:                "right",
+			markdownHeadingLevel: 1,
+			out:                  &buf,
+		}
+		err := p.print(context.Background())
+		assert.ErrorIs(t, err, ErrDiffFound)
+		assert.Contains(t, buf.String(), "+b\n```\n")
+	})
+
+	t.Run("sanitizes newlines in markdown title", func(t *testing.T) {
+		p := &diffPrinter{
+			left:          "left\n## injected",
+			right:         "right\r\n<script>",
+			markdownTitle: "Title: {{ .LEFT_FILE }} <-> {{ .RIGHT_FILE }}",
+		}
+		got, err := p.renderMarkdownTitle()
+		require.NoError(t, err)
+		assert.NotContains(t, got, "\n")
+		assert.NotContains(t, got, "\r")
+		assert.Equal(t, "Title: left ## injected <-> right <script>", got)
+	})
+}
+
+func TestResolveTemplateSizeLimit(t *testing.T) {
+	dir := t.TempDir()
+	oversized := filepath.Join(dir, "huge.tmpl")
+	require.NoError(t, os.WriteFile(oversized, bytes.Repeat([]byte("a"), maxTemplateFileBytes+1), 0o600))
+
+	_, err := resolveTemplate("@"+oversized, true)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "exceeds maximum allowed size")
+}
+
+func TestLimitedBuffer(t *testing.T) {
+	b := &limitedBuffer{limit: 5}
+	n, err := b.Write([]byte("hello"))
+	require.NoError(t, err)
+	assert.Equal(t, 5, n)
+
+	_, err = b.Write([]byte("!"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "exceeds maximum allowed size")
+	assert.Equal(t, "hello", b.String())
+}
+
+func TestSafeSprigFuncMapBounds(t *testing.T) {
+	funcs := safeSprigFuncMap()
+	repeatFn, ok := funcs["repeat"].(func(int, string) (string, error))
+	require.True(t, ok)
+
+	got, err := repeatFn(3, "ab")
+	require.NoError(t, err)
+	assert.Equal(t, "ababab", got)
+
+	_, err = repeatFn(maxTemplateRepeatBytes+1, "a")
+	require.Error(t, err)
+
+	untilFn, ok := funcs["until"].(func(int) ([]int, error))
+	require.True(t, ok)
+
+	xs, err := untilFn(3)
+	require.NoError(t, err)
+	assert.Equal(t, []int{0, 1, 2}, xs)
+
+	_, err = untilFn(maxTemplateUntilCount + 1)
+	require.Error(t, err)
+	assert.True(t, strings.Contains(err.Error(), "exceeds maximum allowed count"))
+}
+
+func TestRunWithReadersCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	c := &Config{
+		Out:       string(OutModeText),
+		Separator: ">",
+		Indent:    2,
+		Context:   3,
+	}
+	var buf bytes.Buffer
+	err := c.runWithReaders(ctx, &buf, strings.NewReader("apiVersion: v1\nkind: Pod\nmetadata:\n  name: a\n"), strings.NewReader(""))
+	assert.ErrorIs(t, err, context.Canceled)
 }
 

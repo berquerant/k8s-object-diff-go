@@ -607,3 +607,20 @@ func TestDMPDiffContext(t *testing.T) {
 		})
 	}
 }
+
+func TestDMPNoTrailingNewlineLineCount(t *testing.T) {
+	dmp := &internal.DMP{
+		LeftLabel:  "left",
+		RightLabel: "right",
+		Context:    3,
+	}
+	res, err := dmp.Diff("line1\nline2", "line1\nline3")
+	if !assert.NoError(t, err) {
+		return
+	}
+	if !assert.Len(t, res.Patches, 1) {
+		return
+	}
+	assert.Equal(t, 2, res.Patches[0].LeftLength)
+	assert.Equal(t, 2, res.Patches[0].RightLength)
+}

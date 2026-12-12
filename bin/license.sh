@@ -1,7 +1,6 @@
 #!/bin/bash
 
-set -e
-set -o pipefail
+set -euo pipefail
 
 readonly d="$(cd "$(dirname "$0")" || exit 1 ; pwd)"
 
@@ -20,7 +19,7 @@ check() {
     go_licenses check "$target" "${ignore[@]}"
 }
 
-readonly cmd="$1"
+readonly cmd="${1:-}"
 case "$cmd" in
     report) report ;;
     check) check ;;

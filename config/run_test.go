@@ -481,3 +481,73 @@ func TestTemplateMode_Errors(t *testing.T) {
 	}
 }
 
+func TestCombinedYqFiltersWithIndent(t *testing.T) {
+	const (
+		leftManifest = `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: default
+  resourceVersion: "1"
+  managedFields:
+    - manager: kubectl
+  labels:
+    app: web
+    build: "100"
+  annotations:
+    rev: "1"
+spec:
+  replicas: 1
+status:
+  availableReplicas: 1
+`
+		rightManifest = `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: default
+  resourceVersion: "2"
+  managedFields:
+    - manager: helm
+  labels:
+    app: web
+    build: "200"
+  annotations:
+    rev: "2"
+spec:
+  replicas: 2
+status:
+  availableReplicas: 2
+`
+	)
+
+	dir := t.TempDir()
+	leftFile := filepath.Join(dir, "left.yml")
+	rightFile := filepath.Join(dir, "right.yml")
+	require.NoError(t, os.WriteFile(leftFile, []byte(leftManifest), 0o600))
+	require.NoError(t, os.WriteFile(rightFile, []byte(rightManifest), 0o600))
+
+	c := &config.Config{
+		Out:                 string(config.OutModeText),
+		Indent:              4,
+		Context:             3,
+		Separator:           ">",
+		IgnoreFields:        []string{"metadata.resourceVersion"},
+		IgnoreLabels:        []string{"build"},
+		IgnoreAnnotations:   []string{"rev"},
+		IgnoreManagedFields: true,
+		IgnoreStatus:        true,
+	}
+	var got bytes.Buffer
+	err := c.Run(&got, leftFile, rightFile)
+	assert.ErrorIs(t, err, config.ErrDiffFound)
+	out := got.String()
+	assert.Contains(t, out, "-    replicas: 1")
+	assert.Contains(t, out, "+    replicas: 2")
+	assert.NotContains(t, out, "resourceVersion")
+	assert.NotContains(t, out, "managedFields")
+	assert.NotContains(t, out, "build")
+	assert.NotContains(t, out, "rev")
+	assert.NotContains(t, out, "availableReplicas")
+}
+

@@ -23,10 +23,15 @@ const (
 )
 
 func main() {
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := pflag.NewFlagSet("main", pflag.ContinueOnError)
+	fs.SetOutput(stderr)
 	fs.Usage = func() {
 		flagsUsage := strings.TrimRight(fs.FlagUsages(), "\n")
-		fmt.Printf("%s\n```\n%s\n```\n", config.Usage(), flagsUsage)
+		_, _ = fmt.Fprintf(stdout, "%s\n```\n%s\n```\n", config.Usage(), flagsUsage)
 	}
 
 	fs.Bool("version", false, "print objdiff version")
@@ -36,26 +41,26 @@ func main() {
 		structconfig.NewMerger[config.Config](),
 		fs,
 		structconfig.WithEnvPrefix("OBJDIFF_"),
-		structconfig.WithArguments(os.Args[1:]),
+		structconfig.WithArguments(args),
 	)
 	if errors.Is(err, pflag.ErrHelp) {
-		return
+		return 0
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%v\n", err)
-		os.Exit(exitCodeFailure)
+		_, _ = fmt.Fprintf(stderr, "%v\n", err)
+		return exitCodeFailure
 	}
-	c.Stdin = os.Stdin
+	c.Stdin = stdin
 
-	setupLogger(os.Stderr, c.Debug, c.Quiet)
+	setupLogger(stderr, c.Debug, c.Quiet)
 
 	if v, _ := fs.GetBool("version"); v {
-		version.Write(os.Stdout)
-		return
+		version.Write(stdout)
+		return 0
 	}
 	if err := c.Validate(); err != nil {
 		slog.Error("invalid config", slog.Any("err", err))
-		os.Exit(exitCodeFailure)
+		return exitCodeFailure
 	}
 
 	if c.MCP {
@@ -67,30 +72,31 @@ func main() {
 		stop()
 		if err != nil {
 			slog.Error("mcp server error", slog.Any("err", err))
-			os.Exit(exitCodeFailure)
+			return exitCodeFailure
 		}
-		return
+		return 0
 	}
 
 	if fs.NArg() != 2 {
 		slog.Error("2 files are required")
-		os.Exit(exitCodeFailure)
+		return exitCodeFailure
 	}
 	if c.OutMode() == config.OutModeUnknown {
 		slog.Error("invalid out", slog.String("out", c.Out))
-		os.Exit(exitCodeFailure)
+		return exitCodeFailure
 	}
 
-	if err := c.Run(os.Stdout, fs.Arg(0), fs.Arg(1)); err != nil {
+	if err := c.Run(stdout, fs.Arg(0), fs.Arg(1)); err != nil {
 		if errors.Is(err, config.ErrDiffFound) {
 			if c.DiffSuccess {
-				return
+				return 0
 			}
-			os.Exit(exitCodeDiffFound)
+			return exitCodeDiffFound
 		}
 		slog.Error("exit", slog.Any("err", err))
-		os.Exit(exitCodeFailure)
+		return exitCodeFailure
 	}
+	return 0
 }
 
 func setupLogger(w io.Writer, debug, quiet bool) {

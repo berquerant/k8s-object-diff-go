@@ -308,3 +308,15 @@ func TestYqFilter_SecurityInjectionDefense(t *testing.T) {
 		})
 	}
 }
+
+func TestYqFilterSetIndent(t *testing.T) {
+	const input = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n    name: test\nstatus:\n    phase: Active\n"
+	f, err := internal.NewFieldFilter([]string{"status"})
+	require.NoError(t, err)
+	f.SetIndent(4)
+
+	got, err := f.FilterBody(input)
+	require.NoError(t, err)
+	assert.Contains(t, got, "metadata:\n    name: test")
+	assert.NotContains(t, got, "status")
+}

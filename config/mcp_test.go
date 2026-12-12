@@ -375,3 +375,148 @@ data:
 		})
 	}
 }
+
+func TestMCPSecurityHardening(t *testing.T) {
+	const (
+		manifestLeft = `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test
+  namespace: default
+data:
+  key: value1`
+		manifestRight = `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test
+  namespace: default
+data:
+  key: value2`
+	)
+
+	ctx := context.Background()
+	// Configure an intentionally nonexistent external diff command;
+	// MCP mode must ignore DiffCommand and use the builtin differ.
+	baseCfg := config.Config{
+		DiffCommand: "nonexistent-external-diff-cmd-xyz",
+	}
+	server := baseCfg.NewMCPServer()
+
+	client := mcp.NewClient(&mcp.Implementation{
+		Name:    "security-client",
+		Version: "1.0.0",
+	}, nil)
+
+	serverTransport, clientTransport := mcp.NewInMemoryTransports()
+	go func() {
+		_ = server.Run(ctx, serverTransport)
+	}()
+
+	clientSession, err := client.Connect(ctx, clientTransport, nil)
+	require.NoError(t, err)
+	defer clientSession.Close()
+
+	t.Run("ignores inherited DiffCommand in MCP mode", func(t *testing.T) {
+		res, err := clientSession.CallTool(ctx, &mcp.CallToolParams{
+			Name: "diff_k8s_manifests",
+			Arguments: map[string]any{
+				"left":  manifestLeft,
+				"right": manifestRight,
+			},
+		})
+		require.NoError(t, err)
+		require.NotNil(t, res)
+		assert.False(t, res.IsError)
+	})
+
+	t.Run("rejects excessive repeat amplification in template", func(t *testing.T) {
+		res, err := clientSession.CallTool(ctx, &mcp.CallToolParams{
+			Name: "diff_k8s_manifests",
+			Arguments: map[string]any{
+				"left":     manifestLeft,
+				"right":    manifestRight,
+				"out":      "template",
+				"template": `{{ repeat 100000000 "A" }}`,
+			},
+		})
+		require.NoError(t, err)
+		require.NotNil(t, res)
+		assert.True(t, res.IsError)
+	})
+
+	t.Run("rejects excessive until count in template", func(t *testing.T) {
+		res, err := clientSession.CallTool(ctx, &mcp.CallToolParams{
+			Name: "diff_k8s_manifests",
+			Arguments: map[string]any{
+				"left":     manifestLeft,
+				"right":    manifestRight,
+				"out":      "template",
+				"template": `{{ len (until 1000000) }}`,
+			},
+		})
+		require.NoError(t, err)
+		require.NotNil(t, res)
+		assert.True(t, res.IsError)
+	})
+}
+
+func TestMCPPreservesExplicitZeroContext(t *testing.T) {
+	const (
+		manifestLeft = `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test
+  namespace: default
+data:
+  a: "1"
+  b: "2"
+  c: "3"
+  d: "4"`
+		manifestRight = `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test
+  namespace: default
+data:
+  a: "1"
+  b: "2"
+  c: "changed"
+  d: "4"`
+	)
+
+	ctx := context.Background()
+	baseCfg := config.Config{
+		Context:   0,
+		Separator: ">",
+		Indent:    2,
+		Out:       "text",
+	}
+	server := baseCfg.NewMCPServer()
+	client := mcp.NewClient(&mcp.Implementation{Name: "ctx-client", Version: "1.0.0"}, nil)
+	serverTransport, clientTransport := mcp.NewInMemoryTransports()
+	go func() {
+		_ = server.Run(ctx, serverTransport)
+	}()
+	clientSession, err := client.Connect(ctx, clientTransport, nil)
+	require.NoError(t, err)
+	defer clientSession.Close()
+
+	res, err := clientSession.CallTool(ctx, &mcp.CallToolParams{
+		Name: "diff_k8s_manifests",
+		Arguments: map[string]any{
+			"left":  manifestLeft,
+			"right": manifestRight,
+		},
+	})
+	require.NoError(t, err)
+	assert.False(t, res.IsError)
+
+	b, err := json.Marshal(res.StructuredContent)
+	require.NoError(t, err)
+	var toolResult config.DiffToolResult
+	require.NoError(t, json.Unmarshal(b, &toolResult))
+	assert.True(t, toolResult.HasDiff)
+	// With Context=0, unchanged surrounding lines should not appear in the diff hunk.
+	assert.NotContains(t, toolResult.Diff, ` a: "1"`)
+	assert.NotContains(t, toolResult.Diff, ` b: "2"`)
+}

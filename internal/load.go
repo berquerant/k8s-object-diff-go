@@ -49,7 +49,10 @@ func LoadObjectFromMap(ctx context.Context, marshaler Marshaler, obj map[string]
 	if err != nil {
 		return nil, err
 	}
-	namespace, _ := getRequiredString(metaMap, "namespace")
+	namespace, err := getOptionalString(metaMap, "namespace")
+	if err != nil {
+		return nil, err
+	}
 
 	h := ObjectHeader{
 		APIVersion: apiVersion,
@@ -75,6 +78,18 @@ func getRequiredString(m map[string]any, key string) (string, error) {
 	x, ok := m[key]
 	if !ok {
 		return "", fmt.Errorf("%s is missing: %w", key, ErrLoadObject)
+	}
+	v, ok := x.(string)
+	if !ok {
+		return "", fmt.Errorf("%s is not a string: %w", key, ErrLoadObject)
+	}
+	return v, nil
+}
+
+func getOptionalString(m map[string]any, key string) (string, error) {
+	x, ok := m[key]
+	if !ok || x == nil {
+		return "", nil
 	}
 	v, ok := x.(string)
 	if !ok {

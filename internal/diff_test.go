@@ -109,7 +109,7 @@ func TestProcessObjectDiffBuilder(t *testing.T) {
 				"--color=always",
 				"--label", "\x1b[33m" + diffTestLeftFile, diffTestObjectID + "\x1b[0m",
 				"--label", "\x1b[33m" + diffTestRightFile, diffTestObjectID + "\x1b[0m",
-				diffTestAnyString, diffTestAnyString,
+				"--", diffTestAnyString, diffTestAnyString,
 			},
 		},
 		{
@@ -125,7 +125,7 @@ func TestProcessObjectDiffBuilder(t *testing.T) {
 				"--label", diffTestLeftFile, diffTestObjectID,
 				"--label", diffTestRightFile, diffTestObjectID,
 				"added",
-				diffTestAnyString, diffTestAnyString,
+				"--", diffTestAnyString, diffTestAnyString,
 			},
 		},
 		{
@@ -137,7 +137,7 @@ func TestProcessObjectDiffBuilder(t *testing.T) {
 				"--color=never",
 				"--label", diffTestLeftFile, diffTestObjectID,
 				"--label", diffTestRightFile, diffTestObjectID,
-				diffTestAnyString, diffTestAnyString,
+				"--", diffTestAnyString, diffTestAnyString,
 			},
 		},
 		{

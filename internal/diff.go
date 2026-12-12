@@ -54,7 +54,7 @@ func (d *ProcessDiffer) generateArgs(req *DiffRequest, srcFile, destFile string)
 	}
 	args = append(args, "--label", req.LeftLabel, "--label", req.RightLabel)
 	args = append(args, d.args...)
-	args = append(args, srcFile, destFile)
+	args = append(args, "--", srcFile, destFile)
 	return args
 }
 
@@ -72,7 +72,7 @@ func (d *ProcessDiffer) Diff(ctx context.Context, req *DiffRequest) (*DiffRespon
 	}()
 
 	writeFile := func(name, content string) error {
-		f, err := os.Create(name) //nolint:gosec // writes inside private temp dir created by os.MkdirTemp
+		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // writes inside private temp dir created by os.MkdirTemp
 		if err != nil {
 			return err
 		}
@@ -201,7 +201,6 @@ func NewObjectDiffBuilder(
 	left, right string,
 	diffContext int,
 	color bool,
-
 ) *ObjectDiffBuilder {
 	return &ObjectDiffBuilder{
 		differ:      differ,

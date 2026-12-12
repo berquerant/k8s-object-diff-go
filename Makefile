@@ -53,8 +53,8 @@ $(README):
 	./bin/readme.sh > $@
 
 .PHONY: check-readme-diff
-check-readme-diff: $(README)
-	git diff --exit-code $(README)
+check-readme-diff:
+	@tmp=$$(mktemp); trap 'rm -f "$$tmp"' EXIT; ./bin/readme.sh > "$$tmp" && diff -u $(README) "$$tmp"
 
 .PHONY: check-readme
 check-readme: check-readme-diff
@@ -64,8 +64,8 @@ $(THIRD_PARTY_LICENSES):
 	./bin/license.sh report > $@
 
 .PHONY: check-licenses-diff
-check-licenses-diff: $(THIRD_PARTY_LICENSES)
-	git diff --exit-code $(THIRD_PARTY_LICENSES)
+check-licenses-diff:
+	@tmp=$$(mktemp); trap 'rm -f "$$tmp"' EXIT; ./bin/license.sh report > "$$tmp" && diff -u $(THIRD_PARTY_LICENSES) "$$tmp"
 
 .PHONY: check-licenses
 check-licenses: check-licenses-diff

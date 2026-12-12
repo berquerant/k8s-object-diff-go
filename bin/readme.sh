@@ -1,7 +1,6 @@
 #!/bin/bash
 
-set -e
-set -o pipefail
+set -euo pipefail
 
 readonly d="$(cd "$(dirname "$0")" || exit 1 ; pwd)"
 readonly root="$(cd "${d}/.." || exit 1 ; pwd)"

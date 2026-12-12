@@ -22,6 +22,16 @@ func init() {
 type YqFilter struct {
 	expression string
 	evaluator  yqlib.StringEvaluator
+	indent     int
+}
+
+// SetIndent configures the YAML indentation width used when encoding filtered output.
+// Values <= 0 fall back to yq's default indentation width.
+func (f *YqFilter) SetIndent(indent int) {
+	if f == nil {
+		return
+	}
+	f.indent = indent
 }
 
 // NewYqFilter creates a [YqFilter] with the given raw yq expressions piped together.
@@ -45,6 +55,18 @@ func NewYqFilter(exprs []string) *YqFilter {
 // IsEmpty reports whether the filter has no expressions to evaluate (no-op).
 func (f *YqFilter) IsEmpty() bool {
 	return f == nil || f.expression == ""
+}
+
+// CombineYqFilters merges multiple [YqFilter] instances into a single pipeline
+// so that YAML bodies are decoded and re-encoded only once per object.
+func CombineYqFilters(filters ...*YqFilter) *YqFilter {
+	exprs := make([]string, 0, len(filters))
+	for _, f := range filters {
+		if !f.IsEmpty() {
+			exprs = append(exprs, f.expression)
+		}
+	}
+	return NewYqFilter(exprs)
 }
 
 // allowedDeletePathOps lists yq AST operation types permitted inside a user-supplied del(...) target.
@@ -171,6 +193,9 @@ func (f *YqFilter) FilterBody(body string) (string, error) {
 		return body, nil
 	}
 	prefs := yqlib.ConfiguredYamlPreferences.Copy()
+	if f.indent > 0 {
+		prefs.Indent = f.indent
+	}
 	encoder := yqlib.NewYamlEncoder(prefs)
 	decoder := yqlib.NewYamlDecoder(prefs)
 

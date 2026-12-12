@@ -75,10 +75,10 @@ func (h *DMPHunk) countLines() int {
 		return 0
 	}
 	n := strings.Count(h.Body, "\n")
-	if n == 0 {
-		return 1
+	if strings.HasSuffix(h.Body, "\n") {
+		return n
 	}
-	return n
+	return n + 1
 }
 
 func (h *DMPHunk) head(n int) string { return HeadString(h.Body, "\n", n) }
@@ -272,17 +272,17 @@ func (p *DMP) writePatchHeaders(patches []*DMPPatch) ([]*DMPPatch, error) {
 		contextSize           = p.Context
 		leftLinum, rightLinum int
 	)
-	for i, p := range patches {
-		if len(p.Hunks) == 0 || len(p.Hunks) == 1 && p.Hunks[0].Op == DMPOpEqual {
-			return nil, fmt.Errorf("invalid hunk: %#v: %w", p, errWritePatchHeaders)
+	for i, patch := range patches {
+		if len(patch.Hunks) == 0 || len(patch.Hunks) == 1 && patch.Hunks[0].Op == DMPOpEqual {
+			return nil, fmt.Errorf("invalid hunk: %#v: %w", patch, errWritePatchHeaders)
 		}
 
-		cloned := p.clone()
+		cloned := patch.clone()
 		result[i] = cloned
 
-		if p.headHunk().Op == DMPOpEqual {
-			n := p.headHunk().countLines()
-			cloned.headHunk().Body = p.headHunk().tail(contextSize)
+		if patch.headHunk().Op == DMPOpEqual {
+			n := patch.headHunk().countLines()
+			cloned.headHunk().Body = patch.headHunk().tail(contextSize)
 			delta := max(n-contextSize+1, 0)
 			if i > 0 {
 				// subtract extra rows of Equal from base linum
@@ -301,8 +301,8 @@ func (p *DMP) writePatchHeaders(patches []*DMPPatch) ([]*DMPPatch, error) {
 			cloned.LeftStart = leftLinum
 			cloned.RightStart = rightLinum
 		}
-		if p.tailHunk().Op == DMPOpEqual {
-			cloned.tailHunk().Body = p.tailHunk().head(contextSize)
+		if patch.tailHunk().Op == DMPOpEqual {
+			cloned.tailHunk().Body = patch.tailHunk().head(contextSize)
 		}
 
 		if cloned.LeftStart == 0 && cloned.RightStart == 0 {
@@ -333,8 +333,8 @@ func (p *DMP) writePatchHeaders(patches []*DMPPatch) ([]*DMPPatch, error) {
 		cloned.LeftLength = cloned.leftLength()
 		cloned.RightLength = cloned.rightLength()
 
-		leftLinum += p.leftLength()
-		rightLinum += p.rightLength()
+		leftLinum += patch.leftLength()
+		rightLinum += patch.rightLength()
 	}
 
 	return result, nil
@@ -355,13 +355,13 @@ func (p *DMP) mergePatches(patches []*DMPPatch) ([]*DMPPatch, error) {
 
 		contextSize = p.Context
 	)
-	for i, p := range patches {
+	for i, patch := range patches {
 		isTail := i == len(patches)-1
 		if i > 0 {
 			prevPatch = patches[i-1]
 		}
 		if prevPatch == nil {
-			curPatch = p
+			curPatch = patch
 			if isTail {
 				add()
 				break
@@ -369,10 +369,10 @@ func (p *DMP) mergePatches(patches []*DMPPatch) ([]*DMPPatch, error) {
 			continue
 		}
 		mkErr := func(s string) error {
-			return fmt.Errorf("%s: prev=%#v cur=%#v: %w", s, prevPatch, p, errMergePatches)
+			return fmt.Errorf("%s: prev=%#v cur=%#v: %w", s, prevPatch, patch, errMergePatches)
 		}
 		if curPatch == nil {
-			curPatch = p
+			curPatch = patch
 			if isTail {
 				add()
 				break
@@ -380,9 +380,9 @@ func (p *DMP) mergePatches(patches []*DMPPatch) ([]*DMPPatch, error) {
 			continue
 		}
 		// want curPatch: [X, Y, ..., Equal]
-		// want p:        [Equal, Z, ...]
+		// want patch:    [Equal, Z, ...]
 		prevTailHunk := curPatch.tailHunk()
-		curHeadHunk := p.headHunk()
+		curHeadHunk := patch.headHunk()
 		if prevTailHunk != curHeadHunk {
 			return nil, mkErr("prevTailHunk != curHeadHunk")
 		}
@@ -390,18 +390,18 @@ func (p *DMP) mergePatches(patches []*DMPPatch) ([]*DMPPatch, error) {
 			return nil, mkErr("prevTailHunk and curHeadHunk are not Equal")
 		}
 		if curHeadHunk.countLines() > 2*contextSize {
-			// cannot merge curPatch and p
+			// cannot merge curPatch and patch
 			// there are some rows between them that belongs to neither
 			add()
-			curPatch = p
+			curPatch = patch
 			if isTail {
 				add()
 				break
 			}
 			continue
 		}
-		// merge curPatch and p
-		curPatch.Hunks = append(curPatch.Hunks, p.exceptHeadHunks()...)
+		// merge curPatch and patch
+		curPatch.Hunks = append(curPatch.Hunks, patch.exceptHeadHunks()...)
 		if isTail {
 			add()
 			break

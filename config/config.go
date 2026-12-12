@@ -87,7 +87,7 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("invalid indent: %d (must be between 0 and %d)", c.Indent, MaxIndent)
 	}
 	if c.MarkdownHeadingLevel > MaxMarkdownHeadingLevel {
-		return fmt.Errorf("invalid markdown heading level: %d (must be between 1 and %d)", c.MarkdownHeadingLevel, MaxMarkdownHeadingLevel)
+		return fmt.Errorf("invalid markdown heading level: %d (must be between 0 and %d)", c.MarkdownHeadingLevel, MaxMarkdownHeadingLevel)
 	}
 	switch c.OutMode() {
 	case OutModeTemplate:

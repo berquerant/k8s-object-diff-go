@@ -188,6 +188,22 @@ s: "str2"`,
 				},
 			},
 		},
+		{
+			title: "ignore null documents",
+			text: `---
+null
+---
+~
+---
+i: 1
+s: "str"`,
+			want: []yamlTestWant{
+				{
+					I: 1,
+					S: "str",
+				},
+			},
+		},
 	} {
 		t.Run(tc.title, func(t *testing.T) {
 			got, err := internal.NewYamlUnmarshaler[yamlTestWant](
