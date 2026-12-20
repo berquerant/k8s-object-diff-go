@@ -16,6 +16,9 @@ type ObjectMeta struct {
 	Name      string `yaml:"name"`
 }
 
+// escapeSep escapes backslashes and occurrences of sep within a field value
+// so that joining header fields with sep in IntoID remains injective and cannot
+// produce colliding Object IDs when a Kubernetes field contains the separator.
 func escapeSep(s, sep string) string {
 	if sep == "" {
 		return s
@@ -29,6 +32,8 @@ func escapeSep(s, sep string) string {
 	return s
 }
 
+// IntoID builds the unique Object ID "<apiVersion><sep><kind><sep><namespace><sep><name>",
+// escaping backslashes and separator occurrences inside each component to prevent ID collisions.
 func (s ObjectHeader) IntoID(sep string) string {
 	return strings.Join([]string{
 		escapeSep(s.APIVersion, sep),

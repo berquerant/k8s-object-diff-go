@@ -222,7 +222,6 @@ func (l *objectLoader) loadFromReader(ctx context.Context, r io.Reader, label st
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("failed to load objects from %s: %w", label, err)
 		}
-		x.Body = l.lineFilter.Filter(x.Body)
 		if !l.yqFilter.IsEmpty() {
 			filteredBody, err := l.yqFilter.FilterBody(x.Body)
 			if err != nil {
@@ -230,6 +229,7 @@ func (l *objectLoader) loadFromReader(ctx context.Context, r io.Reader, label st
 			}
 			x.Body = filteredBody
 		}
+		x.Body = l.lineFilter.Filter(x.Body)
 
 		slog.Debug("add object", slog.String("file", label), slog.String("id", x.Header.IntoID(l.sep)))
 		if objectMap.Add(x) {

@@ -75,14 +75,14 @@ flowchart TD
         LIn["Left Input YAML"] --> LLoad["LoadObjects (`load.go`)"]
         RIn["Right Input YAML"] --> RLoad["LoadObjects (`load.go`)"]
         
-        LLoad --> LLine["LineFilter (`filter.go`)"]
-        RLoad --> RLine["LineFilter (`filter.go`)"]
+        LLoad --> LYq["YqFilter (`yq_filter.go`)<br/>(fields, labels, annotations)"]
+        RLoad --> RYq["YqFilter (`yq_filter.go`)<br/>(fields, labels, annotations)"]
         
-        LLine --> LYq["YqFilter (`yq_filter.go`)<br/>(fields, labels, annotations)"]
-        RLine --> RYq["YqFilter (`yq_filter.go`)<br/>(fields, labels, annotations)"]
+        LYq --> LLine["LineFilter (`filter.go`)"]
+        RYq --> RLine["LineFilter (`filter.go`)"]
         
-        LYq --> LMap["Left ObjectMap<br/>(keyed by Object ID)"]
-        RYq --> RMap["Right ObjectMap<br/>(keyed by Object ID)"]
+        LLine --> LMap["Left ObjectMap<br/>(keyed by Object ID)"]
+        RLine --> RMap["Right ObjectMap<br/>(keyed by Object ID)"]
     end
 
     subgraph Pairing["4. Pairing & Diffing (`internal/`)"]
@@ -152,7 +152,8 @@ flowchart TD
 - [mcp.go](config/mcp.go): Implements MCP server running over stdio, registering the `diff_k8s_manifests` tool and executing diff calculations with parameter overrides.
 - [help.go](config/help.go), [help.tmpl](config/help.tmpl): Builds structured markdown documentation and CLI help texts using `text/template` and `//go:embed`.
 - [run.go](config/run.go): Orchestrates the end-to-end execution flow — loading objects from left/right sources into map structures, applying line/yq filters, calculating pairs, and initializing diff printing.
-- [mode.go](config/mode.go): Implements `diffPrinter`, formatting diff results for each supported output mode (text, YAML, markdown, ID summaries) and executing custom Go templates with Sprig functions.
+- [mode.go](config/mode.go): Implements `diffPrinter`, formatting diff results for each supported output mode (text, YAML, markdown, ID summaries).
+- [template.go](config/template.go): Implements custom Go template rendering (`-o template`) with bounded hermetic Sprig functions and `@file` resolution.
 
 #### 3. `internal`
 - [object.go](internal/object.go): Defines `ObjectHeader` (`APIVersion`, `Kind`) and `ObjectMeta` (`Namespace`, `Name`), `Object`, and the logic to generate an Object ID string.
@@ -227,7 +228,7 @@ When working on this codebase:
 5. **License Integrity**: If new dependencies are added to `go.mod`, update the third-party licenses report via `make NOTICE` (or `./bin/license.sh report > NOTICE`) and verify with `make check-licenses`.
 6. **Golden Test Structure**: When adding new E2E test cases under `tests/<case-name>/`, provide `left.yml`, `right.yml`, optional `arg.txt` (newline-delimited if multi-line, otherwise space-separated), optional `env.txt`, and optional `template.tmpl` (for `-T` / `--template` cases), then generate expected golden outputs (`.id`, `.idlist`, `.txt`, `.yml`, `.md`, or `.template`) using `make golden`.
 7. **Preserve Security & Resource-Limit Invariants**: Several defensive guardrails are enforced directly in code and must not be weakened or bypassed when modifying or extending features:
-   - **Template / Sprig (`config/mode.go`)**: `safeSprigFuncMap()` must remain based on `sprig.HermeticTxtFuncMap()` with `env` and `expandenv` deleted, and amplification-prone functions (`repeat` capped at `maxTemplateRepeatBytes`, `until` capped at `maxTemplateUntilCount`) must stay bounded. Template file reads (`@file`) are capped at `maxTemplateFileBytes` (1MB).
+   - **Template / Sprig (`config/template.go`)**: `safeSprigFuncMap()` must remain based on `sprig.HermeticTxtFuncMap()` with `env`, `expandenv`, and `randInt` deleted, and amplification-prone functions (`repeat`/`indent`/`nindent` capped at `maxTemplateRepeatBytes`, `until`/`untilStep`/`seq` capped at `maxTemplateUntilCount`) must stay bounded. Template file reads (`@file`) are capped at `maxTemplateFileBytes` (1MB).
    - **MCP Mode (`config/mcp.go`, `config/run.go`)**: Always force `cfg.DiffCommand = ""` (builtin differ only — never inherit `--diff-cmd` / `OBJDIFF_DIFF_CMD`), disable `@file` template references (`allowTemplateFile: !c.MCP`), and bound rendered output via `limitedBuffer` (`maxMCPOutputBytes`, 50MB).
    - **yq Sandboxing (`internal/yq_filter.go`)**: Keep `DisableEnvOps = true`, `DisableFileOps = true`, `EnableSystemOps = false`, and the `allowedDeletePathOps` AST allowlist for `del(...)` expressions.
    - **YAML Ingestion (`internal/yaml.go`)**: Keep `maxManifestReadLimit` (50MB) enforced via `io.LimitReader`.

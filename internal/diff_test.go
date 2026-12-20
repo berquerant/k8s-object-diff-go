@@ -1,7 +1,6 @@
 package internal_test
 
 import (
-	"context"
 	"os"
 	"strconv"
 	"strings"
@@ -45,7 +44,7 @@ func verifyProcessObjectDiff(
 		diffTestDiffContext,
 		color,
 	)
-	got, err := x.ObjectDiff(context.TODO(), pair)
+	got, err := x.ObjectDiff(t.Context(), pair)
 	if wantErr {
 		assert.NotNil(t, err)
 		return

@@ -266,6 +266,10 @@ func (p *DMP) DiffContext(ctx context.Context, left, right string) (*DMPResult, 
 
 var errWritePatchHeaders = errors.New("WritePatchHeaders")
 
+// writePatchHeaders trims leading/trailing Equal hunks to p.Context lines and
+// computes 1-based unified diff header coordinates (LeftStart, LeftLength, RightStart, RightLength).
+// Precondition: adjacent patches from mergePatches share the same boundary Equal hunk
+// (counted in both patches), so i > 0 subtracts its full line count before adding the trimmed delta.
 func (p *DMP) writePatchHeaders(patches []*DMPPatch) ([]*DMPPatch, error) {
 	var (
 		result                = make([]*DMPPatch, len(patches))
@@ -342,7 +346,10 @@ func (p *DMP) writePatchHeaders(patches []*DMPPatch) ([]*DMPPatch, error) {
 
 var errMergePatches = errors.New("MergePatches")
 
-// mergePatches merges overlapped hunks for diff context.
+// mergePatches merges adjacent patches whose shared separating Equal hunk has at most
+// 2*p.Context lines (where their context windows would otherwise overlap).
+// Invariant: rawPatches places the same *DMPHunk pointer at the tail of patch[i-1] and
+// the head of patch[i], so pointer identity (prevTailHunk == curHeadHunk) verifies adjacency.
 func (p *DMP) mergePatches(patches []*DMPPatch) ([]*DMPPatch, error) {
 	var (
 		result   []*DMPPatch
@@ -413,8 +420,10 @@ func (p *DMP) mergePatches(patches []*DMPPatch) ([]*DMPPatch, error) {
 
 var errRawPatches = errors.New("RawPatches")
 
-// rawPatches builds the diff patches from the diff hunks.
-// A diff patch has additional hunks for diff context.
+// rawPatches groups raw diff hunks into individual change patches, each bracketed
+// by its adjacent Equal hunks (if any) for downstream context trimming.
+// Because an Equal hunk between two change runs is appended to the preceding patch and
+// prepended to the following patch, adjacent patches intentionally share that *DMPHunk pointer.
 func (p *DMP) rawPatches(hunks []*DMPHunk) ([]*DMPPatch, error) {
 	var (
 		patches  []*DMPPatch

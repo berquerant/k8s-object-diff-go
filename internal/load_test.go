@@ -68,7 +68,7 @@ metadata:
 	} {
 		t.Run(tc.title, func(t *testing.T) {
 			r := strings.NewReader(tc.manifest)
-			got, err := internal.LoadObjects(context.TODO(), r, internal.NewYamlMarshaler(2, true), true)
+			got, err := internal.LoadObjects(t.Context(), r, internal.NewYamlMarshaler(2, true), true)
 			if tc.wantErr {
 				assert.Error(t, err)
 				return
@@ -134,7 +134,7 @@ func TestLoadObjectFromMap_Valid(t *testing.T) {
 		},
 	} {
 		t.Run(tc.title, func(t *testing.T) {
-			got, err := internal.LoadObjectFromMap(context.TODO(), marshaler, tc.obj)
+			got, err := internal.LoadObjectFromMap(t.Context(), marshaler, tc.obj)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})
@@ -202,7 +202,7 @@ func TestLoadObjectFromMap_Invalid(t *testing.T) {
 		},
 	} {
 		t.Run(tc.title, func(t *testing.T) {
-			got, err := internal.LoadObjectFromMap(context.TODO(), marshaler, tc.obj)
+			got, err := internal.LoadObjectFromMap(t.Context(), marshaler, tc.obj)
 			assert.Error(t, err)
 			assert.Nil(t, got)
 		})

@@ -2,17 +2,13 @@ package config
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"text/template"
 
-	sprig "github.com/Masterminds/sprig/v3"
 	"github.com/berquerant/k8s-object-diff-go/internal"
 )
 
@@ -117,24 +113,6 @@ func (p *diffPrinter) collectDiffs(ctx context.Context) ([]*internal.ObjectDiff,
 // DiffStats holds counts of each diff type.
 type DiffStats struct {
 	Add, Change, Destroy int
-}
-
-// TemplateData is the root data passed to custom templates in template mode.
-type TemplateData struct {
-	Left    string
-	Right   string
-	HasDiff bool
-	Stats   DiffStats
-	Diffs   []*TemplateDiffItem
-}
-
-// TemplateDiffItem represents a diff of an object for templates.
-type TemplateDiffItem struct {
-	ID       string
-	Diff     string
-	DiffType string
-	Left     *internal.Object
-	Right    *internal.Object
 }
 
 // countDiffStats aggregates add/change/destroy counts from a slice of ObjectDiffs.
@@ -307,120 +285,6 @@ func sanitizeMarkdownTitle(s string) string {
 	s = strings.ReplaceAll(s, "\r", " ")
 	s = strings.ReplaceAll(s, "\n", " ")
 	return s
-}
-
-const (
-	maxTemplateFileBytes   = 1 * 1024 * 1024 // 1MB
-	maxTemplateRepeatBytes = 1 * 1024 * 1024 // 1MB
-	maxTemplateUntilCount  = 100000
-)
-
-func safeSprigFuncMap() template.FuncMap {
-	funcs := sprig.HermeticTxtFuncMap()
-	delete(funcs, "env")
-	delete(funcs, "expandenv")
-	funcs["repeat"] = func(count int, str string) (string, error) {
-		if count <= 0 || str == "" {
-			return "", nil
-		}
-		if len(str) > maxTemplateRepeatBytes/count {
-			return "", fmt.Errorf("repeat output exceeds maximum allowed size of %d bytes", maxTemplateRepeatBytes)
-		}
-		return strings.Repeat(str, count), nil
-	}
-	funcs["until"] = func(count int) ([]int, error) {
-		if count > maxTemplateUntilCount || count < -maxTemplateUntilCount {
-			return nil, fmt.Errorf("until count %d exceeds maximum allowed count of %d", count, maxTemplateUntilCount)
-		}
-		step := 1
-		if count < 0 {
-			step = -1
-		}
-		var res []int
-		for i := 0; i != count; i += step {
-			res = append(res, i)
-		}
-		return res, nil
-	}
-	return funcs
-}
-
-func resolveTemplate(input string, allowFile bool) (string, error) {
-	if strings.HasPrefix(input, "@@") {
-		return input[1:], nil
-	}
-	if strings.HasPrefix(input, "@") {
-		if !allowFile {
-			return "", errors.New("template file reference (@...) is not allowed")
-		}
-		filePath := input[1:]
-		if filePath == "" {
-			return "", errors.New("empty template file path")
-		}
-		filePath = filepath.Clean(filePath)
-		f, err := os.Open(filePath)
-		if err != nil {
-			return "", fmt.Errorf("failed to read template file %q: %w", filePath, err)
-		}
-		defer func() {
-			_ = f.Close()
-		}()
-		b, err := io.ReadAll(io.LimitReader(f, maxTemplateFileBytes+1))
-		if err != nil {
-			return "", fmt.Errorf("failed to read template file %q: %w", filePath, err)
-		}
-		if len(b) > maxTemplateFileBytes {
-			return "", fmt.Errorf("template file %q exceeds maximum allowed size of %d bytes", filePath, maxTemplateFileBytes)
-		}
-		return string(b), nil
-	}
-	return input, nil
-}
-
-func (p *diffPrinter) printTemplateDiff(ctx context.Context) error {
-	tmplContent, err := resolveTemplate(p.template, p.allowTemplateFile)
-	if err != nil {
-		return err
-	}
-
-	tmpl, err := template.New("template").Funcs(safeSprigFuncMap()).Parse(tmplContent)
-	if err != nil {
-		return fmt.Errorf("failed to parse template: %w", err)
-	}
-
-	diffs, err := p.collectDiffs(ctx)
-	if err != nil {
-		return err
-	}
-
-	stats := countDiffStats(diffs)
-	items := make([]*TemplateDiffItem, 0, len(diffs))
-	for _, d := range diffs {
-		items = append(items, &TemplateDiffItem{
-			ID:       d.Pair.ID,
-			Diff:     d.Diff,
-			DiffType: d.Type.String(),
-			Left:     d.Pair.Left,
-			Right:    d.Pair.Right,
-		})
-	}
-
-	data := TemplateData{
-		Left:    p.left,
-		Right:   p.right,
-		HasDiff: len(diffs) > 0,
-		Stats:   stats,
-		Diffs:   items,
-	}
-
-	if err := tmpl.Execute(p.out, data); err != nil {
-		return fmt.Errorf("failed to execute template: %w", err)
-	}
-
-	if len(diffs) == 0 {
-		return nil
-	}
-	return ErrDiffFound
 }
 
 const (
