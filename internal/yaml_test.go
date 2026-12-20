@@ -86,7 +86,7 @@ s: "str"`,
 				r = strings.NewReader(tc.text)
 			}
 			allowDuplicateKey := !tc.disallowDuplicateKey
-			got, err := internal.NewYamlUnmarshaler[yamlTestWant](r, allowDuplicateKey).Unmarshal(context.TODO())
+			got, err := internal.NewYamlUnmarshaler[yamlTestWant](r, allowDuplicateKey).Unmarshal(t.Context())
 			if tc.wantErr {
 				assert.Error(t, err)
 				if tc.errContains != "" {
@@ -209,7 +209,7 @@ s: "str"`,
 			got, err := internal.NewYamlUnmarshaler[yamlTestWant](
 				strings.NewReader(tc.text),
 				true,
-			).Unmarshal(context.TODO())
+			).Unmarshal(t.Context())
 			if !assert.Nil(t, err) {
 				return
 			}
@@ -274,7 +274,7 @@ k2: v2
 		},
 	} {
 		t.Run(tc.title, func(t *testing.T) {
-			got, err := tc.marshaler.Marshal(context.TODO(), tc.obj)
+			got, err := tc.marshaler.Marshal(t.Context(), tc.obj)
 			if !assert.Nil(t, err) {
 				return
 			}

@@ -49,7 +49,7 @@ func (c *Config) NewMCPServer() *mcp.Server {
 
 	tool := &mcp.Tool{
 		Name:        "diff_k8s_manifests",
-		Description: "Compare Kubernetes manifests by object ID and return structured diff results in text, markdown, or yaml format.",
+		Description: "Compare Kubernetes manifests by object ID and return structured diff results in text, yaml, id, idlist, markdown, or template format.",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:   true,
 			IdempotentHint: true,
@@ -134,6 +134,9 @@ func (cfg *Config) applyOverrides(params DiffToolParams) error {
 	}
 	if params.Out != "" {
 		cfg.Out = params.Out
+		if cfg.OutMode() != OutModeTemplate && params.Template == "" {
+			cfg.Template = ""
+		}
 	}
 	if params.Context != nil {
 		cfg.Context = *params.Context

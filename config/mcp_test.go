@@ -429,34 +429,34 @@ data:
 		assert.False(t, res.IsError)
 	})
 
-	t.Run("rejects excessive repeat amplification in template", func(t *testing.T) {
-		res, err := clientSession.CallTool(ctx, &mcp.CallToolParams{
-			Name: "diff_k8s_manifests",
-			Arguments: map[string]any{
-				"left":     manifestLeft,
-				"right":    manifestRight,
-				"out":      "template",
-				"template": `{{ repeat 100000000 "A" }}`,
-			},
-		})
-		require.NoError(t, err)
-		require.NotNil(t, res)
-		assert.True(t, res.IsError)
-	})
-
-	t.Run("rejects excessive until count in template", func(t *testing.T) {
-		res, err := clientSession.CallTool(ctx, &mcp.CallToolParams{
-			Name: "diff_k8s_manifests",
-			Arguments: map[string]any{
-				"left":     manifestLeft,
-				"right":    manifestRight,
-				"out":      "template",
-				"template": `{{ len (until 1000000) }}`,
-			},
-		})
-		require.NoError(t, err)
-		require.NotNil(t, res)
-		assert.True(t, res.IsError)
+	t.Run("rejects unsafe or excessive template functions", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			template string
+		}{
+			{name: "excessive repeat", template: `{{ repeat 100000000 "A" }}`},
+			{name: "excessive until", template: `{{ len (until 1000000) }}`},
+			{name: "excessive untilStep", template: `{{ len (untilStep 0 1000000 1) }}`},
+			{name: "excessive seq", template: `{{ seq 1000000 }}`},
+			{name: "excessive indent", template: `{{ indent 10000000 "a" }}`},
+			{name: "excessive nindent", template: `{{ nindent 10000000 "a" }}`},
+			{name: "disabled randInt", template: `{{ randInt 0 10 }}`},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				res, err := clientSession.CallTool(ctx, &mcp.CallToolParams{
+					Name: "diff_k8s_manifests",
+					Arguments: map[string]any{
+						"left":     manifestLeft,
+						"right":    manifestRight,
+						"out":      "template",
+						"template": tc.template,
+					},
+				})
+				require.NoError(t, err)
+				require.NotNil(t, res)
+				assert.True(t, res.IsError)
+			})
+		}
 	})
 }
 
@@ -519,4 +519,90 @@ data:
 	// With Context=0, unchanged surrounding lines should not appear in the diff hunk.
 	assert.NotContains(t, toolResult.Diff, ` a: "1"`)
 	assert.NotContains(t, toolResult.Diff, ` b: "2"`)
+}
+
+func TestMCPOverrideOutClearsInheritedTemplate(t *testing.T) {
+	const (
+		manifestLeft = `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test
+  namespace: default
+data:
+  key: value1`
+		manifestRight = `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test
+  namespace: default
+data:
+  key: value2`
+	)
+
+	ctx := context.Background()
+	baseCfg := config.Config{
+		Out:      string(config.OutModeTemplate),
+		Template: "{{ .Left }}",
+	}
+	server := baseCfg.NewMCPServer()
+	client := mcp.NewClient(&mcp.Implementation{Name: "override-client", Version: "1.0.0"}, nil)
+	serverTransport, clientTransport := mcp.NewInMemoryTransports()
+	go func() {
+		_ = server.Run(ctx, serverTransport)
+	}()
+	clientSession, err := client.Connect(ctx, clientTransport, nil)
+	require.NoError(t, err)
+	defer clientSession.Close()
+
+	for _, tc := range []struct {
+		name      string
+		args      map[string]any
+		wantError bool
+	}{
+		{
+			name: "override to text clears inherited template",
+			args: map[string]any{
+				"left":  manifestLeft,
+				"right": manifestRight,
+				"out":   "text",
+			},
+			wantError: false,
+		},
+		{
+			name: "override to markdown clears inherited template",
+			args: map[string]any{
+				"left":  manifestLeft,
+				"right": manifestRight,
+				"out":   "markdown",
+			},
+			wantError: false,
+		},
+		{
+			name: "no out override keeps inherited template mode",
+			args: map[string]any{
+				"left":  manifestLeft,
+				"right": manifestRight,
+			},
+			wantError: false,
+		},
+		{
+			name: "override to text with explicit template still rejected",
+			args: map[string]any{
+				"left":     manifestLeft,
+				"right":    manifestRight,
+				"out":      "text",
+				"template": "{{ .Right }}",
+			},
+			wantError: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := clientSession.CallTool(ctx, &mcp.CallToolParams{
+				Name:      "diff_k8s_manifests",
+				Arguments: tc.args,
+			})
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantError, res.IsError)
+		})
+	}
 }

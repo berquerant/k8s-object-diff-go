@@ -551,3 +551,95 @@ status:
 	assert.NotContains(t, out, "availableReplicas")
 }
 
+func TestCombinedLineFilterAndYqFilter(t *testing.T) {
+	const (
+		leftManifest = `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cm
+  namespace: default
+  labels:
+    env: dev
+data:
+  a: "1"
+status:
+  phase: Active
+`
+		rightManifest = `apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cm
+  namespace: default
+  labels:
+    env: prod
+data:
+  a: "2"
+status:
+  phase: Terminating
+`
+	)
+
+	dir := t.TempDir()
+	leftFile := filepath.Join(dir, "left.yml")
+	rightFile := filepath.Join(dir, "right.yml")
+	require.NoError(t, os.WriteFile(leftFile, []byte(leftManifest), 0o600))
+	require.NoError(t, os.WriteFile(rightFile, []byte(rightManifest), 0o600))
+
+	// Stripping the parent key line "^data:" would produce invalid YAML if LineFilter ran before YqFilter.
+	for _, tc := range []struct {
+		name           string
+		ignoreLines    []string
+		ignoreFields   []string
+		ignoreLabels   []string
+		ignoreStatus   bool
+		wantContains   []string
+		wantNotContain []string
+	}{
+		{
+			name:           "line filter on parent key with ignore-status",
+			ignoreLines:    []string{"^data:"},
+			ignoreStatus:   true,
+			wantContains:   []string{`-  a: "1"`, `+  a: "2"`},
+			wantNotContain: []string{"status:", "Terminating"},
+		},
+		{
+			name:           "line filter on parent key with ignore-field",
+			ignoreLines:    []string{"^data:"},
+			ignoreFields:   []string{"status.phase"},
+			wantContains:   []string{`-  a: "1"`, `+  a: "2"`},
+			wantNotContain: []string{"Active", "Terminating"},
+		},
+		{
+			name:           "line filter on parent key with ignore-label and ignore-status",
+			ignoreLines:    []string{"^data:"},
+			ignoreLabels:   []string{"env"},
+			ignoreStatus:   true,
+			wantContains:   []string{`-  a: "1"`, `+  a: "2"`},
+			wantNotContain: []string{"env:", "Terminating"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &config.Config{
+				Out:                 string(config.OutModeText),
+				Indent:              2,
+				Context:             3,
+				Separator:           ">",
+				IgnoreMatchingLines: tc.ignoreLines,
+				IgnoreFields:        tc.ignoreFields,
+				IgnoreLabels:        tc.ignoreLabels,
+				IgnoreStatus:        tc.ignoreStatus,
+			}
+			var got bytes.Buffer
+			err := c.Run(&got, leftFile, rightFile)
+			assert.ErrorIs(t, err, config.ErrDiffFound)
+			out := got.String()
+			for _, s := range tc.wantContains {
+				assert.Contains(t, out, s)
+			}
+			for _, s := range tc.wantNotContain {
+				assert.NotContains(t, out, s)
+			}
+		})
+	}
+}
+

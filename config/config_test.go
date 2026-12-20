@@ -508,26 +508,201 @@ func TestLimitedBuffer(t *testing.T) {
 
 func TestSafeSprigFuncMapBounds(t *testing.T) {
 	funcs := safeSprigFuncMap()
-	repeatFn, ok := funcs["repeat"].(func(int, string) (string, error))
-	require.True(t, ok)
 
-	got, err := repeatFn(3, "ab")
-	require.NoError(t, err)
-	assert.Equal(t, "ababab", got)
+	t.Run("disabled functions", func(t *testing.T) {
+		for _, name := range []string{"env", "expandenv", "randInt"} {
+			t.Run(name, func(t *testing.T) {
+				assert.NotContains(t, funcs, name)
+			})
+		}
+	})
 
-	_, err = repeatFn(maxTemplateRepeatBytes+1, "a")
-	require.Error(t, err)
+	t.Run("repeat", func(t *testing.T) {
+		repeatFn, ok := funcs["repeat"].(func(int, string) (string, error))
+		require.True(t, ok)
 
-	untilFn, ok := funcs["until"].(func(int) ([]int, error))
-	require.True(t, ok)
+		for _, tc := range []struct {
+			name        string
+			count       int
+			str         string
+			want        string
+			errContains string
+		}{
+			{name: "basic repeat", count: 3, str: "ab", want: "ababab"},
+			{name: "zero count", count: 0, str: "ab", want: ""},
+			{name: "negative count", count: -1, str: "ab", want: ""},
+			{name: "empty string", count: 5, str: "", want: ""},
+			{name: "exceeds limit", count: maxTemplateRepeatBytes + 1, str: "a", errContains: "exceeds maximum allowed size"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				got, err := repeatFn(tc.count, tc.str)
+				if tc.errContains != "" {
+					require.Error(t, err)
+					assert.Contains(t, err.Error(), tc.errContains)
+					return
+				}
+				require.NoError(t, err)
+				assert.Equal(t, tc.want, got)
+			})
+		}
+	})
 
-	xs, err := untilFn(3)
-	require.NoError(t, err)
-	assert.Equal(t, []int{0, 1, 2}, xs)
+	t.Run("until", func(t *testing.T) {
+		untilFn, ok := funcs["until"].(func(int) ([]int, error))
+		require.True(t, ok)
 
-	_, err = untilFn(maxTemplateUntilCount + 1)
-	require.Error(t, err)
-	assert.True(t, strings.Contains(err.Error(), "exceeds maximum allowed count"))
+		for _, tc := range []struct {
+			name        string
+			count       int
+			want        []int
+			errContains string
+		}{
+			{name: "positive", count: 3, want: []int{0, 1, 2}},
+			{name: "negative", count: -3, want: []int{0, -1, -2}},
+			{name: "zero", count: 0, want: nil},
+			{name: "exceeds positive limit", count: maxTemplateUntilCount + 1, errContains: "exceeds maximum allowed count"},
+			{name: "exceeds negative limit", count: -(maxTemplateUntilCount + 1), errContains: "exceeds maximum allowed count"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				got, err := untilFn(tc.count)
+				if tc.errContains != "" {
+					require.Error(t, err)
+					assert.Contains(t, err.Error(), tc.errContains)
+					return
+				}
+				require.NoError(t, err)
+				assert.Equal(t, tc.want, got)
+			})
+		}
+	})
+
+	t.Run("untilStep", func(t *testing.T) {
+		untilStepFn, ok := funcs["untilStep"].(func(int, int, int) ([]int, error))
+		require.True(t, ok)
+
+		for _, tc := range []struct {
+			name        string
+			start       int
+			stop        int
+			step        int
+			want        []int
+			errContains string
+		}{
+			{name: "ascending", start: 0, stop: 5, step: 2, want: []int{0, 2, 4}},
+			{name: "descending", start: 5, stop: 0, step: -2, want: []int{5, 3, 1}},
+			{name: "equal bounds", start: 3, stop: 3, step: 1, want: []int{}},
+			{name: "zero step", start: 0, stop: 5, step: 0, want: []int{}},
+			{name: "wrong direction ascending", start: 0, stop: 5, step: -1, want: []int{}},
+			{name: "wrong direction descending", start: 5, stop: 0, step: 1, want: []int{}},
+			{name: "exceeds ascending limit", start: 0, stop: maxTemplateUntilCount + 1, step: 1, errContains: "exceeds maximum allowed count"},
+			{name: "exceeds descending limit", start: maxTemplateUntilCount + 1, stop: 0, step: -1, errContains: "exceeds maximum allowed count"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				got, err := untilStepFn(tc.start, tc.stop, tc.step)
+				if tc.errContains != "" {
+					require.Error(t, err)
+					assert.Contains(t, err.Error(), tc.errContains)
+					return
+				}
+				require.NoError(t, err)
+				assert.Equal(t, tc.want, got)
+			})
+		}
+	})
+
+	t.Run("seq", func(t *testing.T) {
+		seqFn, ok := funcs["seq"].(func(...int) (string, error))
+		require.True(t, ok)
+
+		for _, tc := range []struct {
+			name        string
+			params      []int
+			want        string
+			errContains string
+		}{
+			{name: "no args", params: nil, want: ""},
+			{name: "one arg ascending", params: []int{5}, want: "1 2 3 4 5"},
+			{name: "one arg equal", params: []int{1}, want: "1"},
+			{name: "one arg descending", params: []int{-1}, want: "1 0 -1"},
+			{name: "two args ascending", params: []int{2, 5}, want: "2 3 4 5"},
+			{name: "two args descending", params: []int{5, 2}, want: "5 4 3 2"},
+			{name: "three args ascending", params: []int{1, 2, 5}, want: "1 3 5"},
+			{name: "three args descending", params: []int{5, -2, 1}, want: "5 3 1"},
+			{name: "three args zero step", params: []int{1, 0, 5}, want: ""},
+			{name: "three args wrong direction", params: []int{1, -2, 5}, want: ""},
+			{name: "too many args", params: []int{1, 2, 3, 4}, want: ""},
+			{name: "exceeds limit", params: []int{maxTemplateUntilCount + 1}, errContains: "exceeds maximum allowed count"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				got, err := seqFn(tc.params...)
+				if tc.errContains != "" {
+					require.Error(t, err)
+					assert.Contains(t, err.Error(), tc.errContains)
+					return
+				}
+				require.NoError(t, err)
+				assert.Equal(t, tc.want, got)
+			})
+		}
+	})
+
+	t.Run("indent", func(t *testing.T) {
+		indentFn, ok := funcs["indent"].(func(int, string) (string, error))
+		require.True(t, ok)
+
+		for _, tc := range []struct {
+			name        string
+			spaces      int
+			v           string
+			want        string
+			errContains string
+		}{
+			{name: "multiline", spaces: 2, v: "a\nb", want: "  a\n  b"},
+			{name: "zero spaces", spaces: 0, v: "a\nb", want: "a\nb"},
+			{name: "negative spaces", spaces: -1, v: "a", errContains: "must be >= 0"},
+			{name: "exceeds limit", spaces: maxTemplateRepeatBytes + 1, v: "a", errContains: "exceeds maximum allowed size"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				got, err := indentFn(tc.spaces, tc.v)
+				if tc.errContains != "" {
+					require.Error(t, err)
+					assert.Contains(t, err.Error(), tc.errContains)
+					return
+				}
+				require.NoError(t, err)
+				assert.Equal(t, tc.want, got)
+			})
+		}
+	})
+
+	t.Run("nindent", func(t *testing.T) {
+		nindentFn, ok := funcs["nindent"].(func(int, string) (string, error))
+		require.True(t, ok)
+
+		for _, tc := range []struct {
+			name        string
+			spaces      int
+			v           string
+			want        string
+			errContains string
+		}{
+			{name: "multiline", spaces: 2, v: "a\nb", want: "\n  a\n  b"},
+			{name: "zero spaces", spaces: 0, v: "a\nb", want: "\na\nb"},
+			{name: "negative spaces", spaces: -1, v: "a", errContains: "must be >= 0"},
+			{name: "exceeds limit", spaces: maxTemplateRepeatBytes + 1, v: "a", errContains: "exceeds maximum allowed size"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				got, err := nindentFn(tc.spaces, tc.v)
+				if tc.errContains != "" {
+					require.Error(t, err)
+					assert.Contains(t, err.Error(), tc.errContains)
+					return
+				}
+				require.NoError(t, err)
+				assert.Equal(t, tc.want, got)
+			})
+		}
+	})
 }
 
 func TestRunWithReadersCanceledContext(t *testing.T) {
