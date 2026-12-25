@@ -18,11 +18,12 @@ jobs:
   ci:
     permissions:
       contents: read # checkout repository for Go CI
-    uses: berquerant/reusable-workflows/.github/workflows/go-ci.yml@v0.11.1
+    uses: berquerant/reusable-workflows/.github/workflows/go-mise-ci.yml@v0.11.1
     with:
-      lint-command: make lint
-      test-command: make test && make bench
-      timeout-minutes: 5
+      lint-command: mise run lint
+      test-command: mise run test && mise run bench
+      build-command: mise run build
+      timeout-minutes: 10
 
   actions-lock-verify:
     permissions:

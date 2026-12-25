@@ -52,8 +52,8 @@ Standard text diff tools compare files line-by-line, which often yields messy or
 ├── internal/               # Core domain logic, object parsing, diff calculations, yq/line filtering, and marshaling
 ├── version/                # Version string definition
 ├── tests/                  # Test data and fixtures for diff comparison (golden tests)
-├── bin/                    # Helper shell scripts (build, README generation, licensing)
-├── Makefile                # Target automation for build, lint, test, etc.
+├── bin/                    # Helper shell scripts (build, README generation, licensing, linting, MCP inspector check)
+├── .mise.toml              # Development tool versions and task automation (build, lint, test, etc.)
 └── go.mod                  # Go module definition and dependencies
 ```
 
@@ -149,7 +149,7 @@ flowchart TD
 
 #### 2. `config`
 - [config.go](config/config.go): Defines `Config` struct, output modes (`OutModeText`, `OutModeYaml`, etc.), and instantiates built-in or external differ engines.
-- [mcp.go](config/mcp.go): Implements MCP server running over stdio, registering the `diff_k8s_manifests` tool and executing diff calculations with parameter overrides.
+- [mcp.go](config/mcp.go), [mcp_schema.go](config/mcp_schema.go): Implements MCP server running over stdio, registering the `diff_k8s_manifests` tool with normalized single-type `anyOf` JSON schemas and executing diff calculations with parameter overrides.
 - [help.go](config/help.go), [help.tmpl](config/help.tmpl): Builds structured markdown documentation and CLI help texts using `text/template` and `//go:embed`.
 - [run.go](config/run.go): Orchestrates the end-to-end execution flow — loading objects from left/right sources into map structures, applying line/yq filters, calculating pairs, and initializing diff printing.
 - [mode.go](config/mode.go): Implements `diffPrinter`, formatting diff results for each supported output mode (text, YAML, markdown, ID summaries).
@@ -188,32 +188,36 @@ Primary dependencies declared in `go.mod`:
 ## 5. Development & Testing Workflow
 
 ### Prerequisites
-- Go `1.27+`
+- [mise](https://mise.jdx.dev/) (manages Go `1.27.5`, `golangci-lint`, `node`, `@modelcontextprotocol/inspector`, `shellcheck`, and `shfmt` via `.mise.toml`)
 
-### Build Commands (`Makefile`)
+### Development Commands (`.mise.toml`)
 
 | Command | Action |
 | :--- | :--- |
-| `make` / `make dist/objdiff` | Builds binary to `dist/objdiff` via `./bin/build.sh` |
-| `make test` | Runs unit tests with `-cover -race` across all packages |
-| `make lint` | Runs `vet`, `check-licenses`, `check-readme`, and `golangci-lint` |
-| `make golden` | Updates golden test files using `go test -update` across `config` and `cmd/objdiff` |
-| `make README.md` | Generates `README.md` via `./bin/readme.sh` |
-| `make check-readme` | Checks that `README.md` is up to date without diff |
-| `make $(THIRD_PARTY_LICENSES)` / `NOTICE` | Generates third-party license notice report via `./bin/license.sh report` |
-| `make check-licenses` | Checks that `NOTICE` is up to date without diff |
-| `make check-actions-lock` | Verifies `.github/workflows/actions.lock` via `gh actions-lock --verify` |
-| `make bench` | Runs benchmark tests in `config/` and reports stats |
+| `mise run build` | Builds binary to `dist/objdiff` via `./bin/build.sh` |
+| `mise run test` | Runs unit tests with `-cover -race` across all packages |
+| `mise run lint` | Runs `check-licenses`, `check-readme`, `vet`, `golangci-lint`, `shell-lint`, and `check-mcp-inspector` |
+| `mise run check-mcp-inspector` | Verifies `dist/objdiff --mcp` passes `@modelcontextprotocol/inspector --strict` with 0 errors and 0 warnings |
+| `mise run shell-lint` | Runs `shellcheck` and `shfmt -i 2 -ci -d` on tracked `*.sh` scripts |
+| `mise run fmt` | Formats Go files (`go fmt ./...`) and shell scripts (`./bin/lint.sh fmt`) |
+| `mise run golden` | Updates golden test files using `go test -update` across `config` and `cmd/objdiff` |
+| `mise run readme` | Generates `README.md` via `./bin/readme.sh` |
+| `mise run check-readme` | Checks that `README.md` is up to date without diff |
+| `mise run notice` | Generates third-party license notice report (`NOTICE`) via `./bin/license.sh report` |
+| `mise run check-licenses` | Checks that `NOTICE` is up to date without diff and validates licenses |
+| `mise run check-actions-lock` | Verifies `.github/workflows/actions.lock` via `gh actions-lock --verify` |
+| `mise run bench` | Runs benchmark tests in `config/` and reports stats |
+| `mise run` / `mise run check` | Runs `lint`, `test`, and `build` |
 
 ### Running Tests
 To run unit and integration tests:
 ```bash
-make test
+mise run test
 ```
 
 To update golden test files after intentional changes to output format or help doc:
 ```bash
-make golden
+mise run golden
 ```
 
 ---
@@ -223,10 +227,10 @@ make golden
 When working on this codebase:
 1. **Maintain Clean Package Boundaries**: Keep YAML parsing logic within `internal/yaml.go`, diff generation inside `internal/diff.go`, help documentation logic in `config/help.go` and `config/help.tmpl`, and output rendering within `config/mode.go`.
 2. **Preserve Exit Status Contract**: Exit status `0` means identical inputs; `1` means diffs found; `2` means error occurred (unless `--success` is toggled).
-3. **Verify Lint & Tests**: Always run `make test` and `make lint` after making changes. Ensure zero lint warnings or test regressions.
-4. **Golden Files & Documentation**: If output formatting or CLI help is updated, update golden test files via `make golden` and regenerate `README.md` via `make README.md`.
-5. **License Integrity**: If new dependencies are added to `go.mod`, update the third-party licenses report via `make NOTICE` (or `./bin/license.sh report > NOTICE`) and verify with `make check-licenses`.
-6. **Golden Test Structure**: When adding new E2E test cases under `tests/<case-name>/`, provide `left.yml`, `right.yml`, optional `arg.txt` (newline-delimited if multi-line, otherwise space-separated), optional `env.txt`, and optional `template.tmpl` (for `-T` / `--template` cases), then generate expected golden outputs (`.id`, `.idlist`, `.txt`, `.yml`, `.md`, or `.template`) using `make golden`.
+3. **Verify Lint & Tests**: Always run `mise run test` and `mise run lint` after making changes. Ensure zero lint warnings or test regressions.
+4. **Golden Files & Documentation**: If output formatting or CLI help is updated, update golden test files via `mise run golden` and regenerate `README.md` via `mise run readme`.
+5. **License Integrity**: If new dependencies are added to `go.mod`, update the third-party licenses report via `mise run notice` (or `./bin/license.sh report > NOTICE`) and verify with `mise run check-licenses`.
+6. **Golden Test Structure**: When adding new E2E test cases under `tests/<case-name>/`, provide `left.yml`, `right.yml`, optional `arg.txt` (newline-delimited if multi-line, otherwise space-separated), optional `env.txt`, and optional `template.tmpl` (for `-T` / `--template` cases), then generate expected golden outputs (`.id`, `.idlist`, `.txt`, `.yml`, `.md`, or `.template`) using `mise run golden`.
 7. **Preserve Security & Resource-Limit Invariants**: Several defensive guardrails are enforced directly in code and must not be weakened or bypassed when modifying or extending features:
    - **Template / Sprig (`config/template.go`)**: `safeSprigFuncMap()` must remain based on `sprig.HermeticTxtFuncMap()` with `env`, `expandenv`, and `randInt` deleted, and amplification-prone functions (`repeat`/`indent`/`nindent` capped at `maxTemplateRepeatBytes`, `until`/`untilStep`/`seq` capped at `maxTemplateUntilCount`) must stay bounded. Template file reads (`@file`) are capped at `maxTemplateFileBytes` (1MB).
    - **MCP Mode (`config/mcp.go`, `config/run.go`)**: Always force `cfg.DiffCommand = ""` (builtin differ only — never inherit `--diff-cmd` / `OBJDIFF_DIFF_CMD`), disable `@file` template references (`allowTemplateFile: !c.MCP`), and bound rendered output via `limitedBuffer` (`maxMCPOutputBytes`, 50MB).
