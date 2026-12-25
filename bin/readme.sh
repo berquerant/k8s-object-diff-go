@@ -2,26 +2,28 @@
 
 set -euo pipefail
 
-readonly d="$(cd "$(dirname "$0")" || exit 1 ; pwd)"
-readonly root="$(cd "${d}/.." || exit 1 ; pwd)"
+d="$(cd "$(dirname "$0")" && pwd)"
+readonly d
+root="$(cd "${d}/.." && pwd)"
+readonly root
 
 tmp_dir=""
 cleanup() {
-    if [ -n "${tmp_dir}" ]; then
-        rm -rf "${tmp_dir}"
-    fi
+  if [ -n "${tmp_dir}" ]; then
+    rm -rf "${tmp_dir}"
+  fi
 }
 trap cleanup EXIT
 
 generate() {
-    cd "${root}"
-    tmp_dir="$(mktemp -d)"
-    local tmp_bin="${tmp_dir}/objdiff"
-    go build -o "${tmp_bin}" ./cmd/objdiff
-    local help_out
-    help_out="$("${tmp_bin}" --help 2>&1)"
+  cd "${root}"
+  tmp_dir="$(mktemp -d)"
+  local tmp_bin="${tmp_dir}/objdiff"
+  go build -o "${tmp_bin}" ./cmd/objdiff
+  local help_out
+  help_out="$("${tmp_bin}" --help 2>&1)"
 
-    cat << README_EOF
+  cat <<README_EOF
 # k8s-object-diff-go
 
 ${help_out}

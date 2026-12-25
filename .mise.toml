@@ -1,0 +1,99 @@
+[tools]
+go = "1.27.5"
+golangci-lint = "2.15.0"
+node = "26.15.1"
+"npm:@modelcontextprotocol/inspector" = "2.20.0"
+shellcheck = "0.12.0"
+shfmt = "3.15.0"
+
+[tasks.default]
+depends = ["check"]
+
+[tasks.build]
+description = "Build objdiff binary to dist/objdiff"
+run = "./bin/build.sh -o dist/objdiff ./cmd/objdiff"
+
+[tasks.test]
+description = "Run unit tests with coverage and race detector"
+run = "go test -cover -race ./..."
+
+[tasks.bench]
+description = "Run benchmark tests and report stats"
+run = "cd config && go test -bench . -count=6 | go tool benchstat -"
+
+[tasks.init]
+description = "Tidy Go module dependencies"
+run = "go mod tidy -v"
+
+[tasks.vet]
+description = "Run go vet on all packages"
+run = "go vet ./..."
+
+[tasks.golangci-lint]
+description = "Verify config and run golangci-lint"
+run = """
+golangci-lint config verify -v
+golangci-lint run
+"""
+
+[tasks.shell-lint]
+description = "Run shellcheck and shfmt checks on shell scripts"
+run = "./bin/lint.sh check"
+
+[tasks.fmt]
+description = "Format Go code and shell scripts"
+run = """
+go fmt ./...
+./bin/lint.sh fmt
+"""
+
+[tasks.check-mcp-inspector]
+description = "Verify MCP tool schemas pass @modelcontextprotocol/inspector strict checks with zero warnings"
+depends = ["build"]
+run = "./bin/check-mcp-inspector.sh dist/objdiff"
+
+[tasks.readme]
+description = "Generate README.md"
+run = "./bin/readme.sh > README.md"
+
+[tasks.check-readme]
+description = "Verify README.md is up to date"
+run = """
+tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
+./bin/readme.sh > "$tmp"
+diff -u README.md "$tmp"
+"""
+
+[tasks.notice]
+description = "Generate NOTICE third-party licenses report"
+run = "./bin/license.sh report > NOTICE"
+
+[tasks.check-licenses]
+description = "Verify NOTICE is up to date and check third-party licenses"
+run = """
+tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
+./bin/license.sh report > "$tmp"
+diff -u NOTICE "$tmp"
+./bin/license.sh check
+"""
+
+[tasks.golden]
+description = "Update golden test files"
+run = """
+go test ./config -count 1 -run TestHelpMarkdownGolden -update
+go test ./cmd/objdiff -count 1 -run TestEndToEnd -update
+"""
+
+[tasks.check-actions-lock]
+description = "Verify .github/workflows/actions.lock"
+run = "gh actions-lock --verify"
+
+[tasks.lint]
+description = "Run all lint and verification checks"
+depends = ["check-licenses", "check-readme", "vet", "golangci-lint", "shell-lint", "check-mcp-inspector"]
+
+[tasks.check]
+description = "Run all lint, test, and build checks"
+depends = ["lint", "test", "build"]

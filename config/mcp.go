@@ -56,6 +56,12 @@ func (c *Config) NewMCPServer() *mcp.Server {
 			OpenWorldHint:  new(false),
 		},
 	}
+	if schema, err := inferNormalizedSchema[DiffToolParams](false); err == nil && schema != nil {
+		tool.InputSchema = schema
+	}
+	if schema, err := inferNormalizedSchema[DiffToolResult](true); err == nil && schema != nil {
+		tool.OutputSchema = schema
+	}
 
 	mcp.AddTool(s, tool, func(ctx context.Context, req *mcp.CallToolRequest, params DiffToolParams) (*mcp.CallToolResult, DiffToolResult, error) {
 		res, err := c.runDiffTool(ctx, params)
@@ -179,4 +185,3 @@ func (cfg *Config) applyOverrides(params DiffToolParams) error {
 	}
 	return cfg.Validate()
 }
-
