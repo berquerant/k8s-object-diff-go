@@ -11,17 +11,5 @@
   ],
   "lockFileMaintenance": {
     "enabled": true
-  },
-  "packageRules": [
-    {
-      "description": "Group go dependencies",
-      "groupName": "go({{updateType}})",
-      "addLabels": [
-        "go"
-      ],
-      "matchDatasources": [
-        "go"
-      ]
-    }
-  ]
+  }
 }
