@@ -19,9 +19,9 @@ concurrency:
 jobs:
   sync:
     permissions:
-      contents: write # fallback push permission when GitHub App is not configured
+      contents: read # checkout repository; pushes use the GitHub App token
       pull-requests: read # discover open bot PRs and inspect changed files
-    uses: berquerant/reusable-workflows/.github/workflows/sync-generated-pr.yml@51f48942241cbcacc118c5d4b1552b96424287ed # v0.13.1
+    uses: berquerant/reusable-workflows/.github/workflows/sync-generated-pr.yml@b173690fd11d4aca518041f6298c0f09b877b56a # v0.14.0
     with:
       setup: go
       generate-command: ./bin/license.sh report > NOTICE
