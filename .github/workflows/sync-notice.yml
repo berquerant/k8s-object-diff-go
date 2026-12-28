@@ -21,7 +21,7 @@ jobs:
     permissions:
       contents: write # fallback push permission when GitHub App is not configured
       pull-requests: read # discover open bot PRs and inspect changed files
-    uses: berquerant/reusable-workflows/.github/workflows/sync-generated-pr.yml@64f2bd99f31277e57555298315f3f697d095b7ab # v0.13.0
+    uses: berquerant/reusable-workflows/.github/workflows/sync-generated-pr.yml@51f48942241cbcacc118c5d4b1552b96424287ed # v0.13.1
     with:
       setup: go
       generate-command: ./bin/license.sh report > NOTICE
