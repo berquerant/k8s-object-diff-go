@@ -4,7 +4,7 @@ permissions: {}
 
 on:
   schedule:
-    - cron: "0 3 * * *"
+    - cron: "0 3 * * 0" # 12:00 JST every Sunday
   workflow_dispatch:
     inputs:
       pr-number:
