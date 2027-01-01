@@ -593,8 +593,8 @@ SOFTWARE.
 ## github.com/berquerant/structconfig
 
 * Name: github.com/berquerant/structconfig
-* Version: v0.13.0
-* License: [MIT](https://github.com/berquerant/structconfig/blob/v0.13.0/LICENSE)
+* Version: v0.14.0
+* License: [MIT](https://github.com/berquerant/structconfig/blob/v0.14.0/LICENSE)
 
 ```
 MIT License
@@ -831,8 +831,8 @@ SOFTWARE.
 ## github.com/elliotchance/orderedmap
 
 * Name: github.com/elliotchance/orderedmap
-* Version: v1.8.0
-* License: [MIT](https://github.com/elliotchance/orderedmap/blob/v1.8.0/LICENSE)
+* Version: v1.9.0
+* License: [MIT](https://github.com/elliotchance/orderedmap/blob/v1.9.0/LICENSE)
 
 ```
 MIT License
@@ -1665,8 +1665,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ## github.com/magiconair/properties
 
 * Name: github.com/magiconair/properties
-* Version: v1.18.12
-* License: [BSD-2-Clause](https://github.com/magiconair/properties/blob/v1.18.12/LICENSE.md)
+* Version: v1.19.0
+* License: [BSD-2-Clause](https://github.com/magiconair/properties/blob/v1.19.0/LICENSE.md)
 
 ```
 Copyright (c) 2013-2020, Frank Schroeder
@@ -1743,8 +1743,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 ## github.com/mikefarah/yq/v4/pkg/yqlib
 
 * Name: github.com/mikefarah/yq/v4/pkg/yqlib
-* Version: v4.54.3
-* License: [MIT](https://github.com/mikefarah/yq/blob/v4.54.3/LICENSE)
+* Version: v4.55.1
+* License: [MIT](https://github.com/mikefarah/yq/blob/v4.55.1/LICENSE)
 
 ```
 The MIT License (MIT)
@@ -2602,8 +2602,8 @@ SOFTWARE.
 ## github.com/zclconf/go-cty/cty
 
 * Name: github.com/zclconf/go-cty/cty
-* Version: v1.19.0
-* License: [MIT](https://github.com/zclconf/go-cty/blob/v1.19.0/LICENSE)
+* Version: v1.20.0
+* License: [MIT](https://github.com/zclconf/go-cty/blob/v1.20.0/LICENSE)
 
 ```
 MIT License
@@ -2631,8 +2631,8 @@ SOFTWARE.
 ## go.yaml.in/yaml/v4
 
 * Name: go.yaml.in/yaml/v4
-* Version: v4.0.0-rc.7
-* License: [Apache-2.0](https://github.com/yaml/go-yaml/blob/v4.0.0-rc.7/LICENSE)
+* Version: v4.0.0
+* License: [Apache-2.0](https://github.com/yaml/go-yaml/blob/v4.0.0/LICENSE)
 
 ```
 
@@ -2841,8 +2841,8 @@ SOFTWARE.
 ## golang.org/x/crypto
 
 * Name: golang.org/x/crypto
-* Version: v0.59.0
-* License: [BSD-3-Clause](https://cs.opensource.google/go/x/crypto/+/v0.59.0:LICENSE)
+* Version: v0.61.0
+* License: [BSD-3-Clause](https://cs.opensource.google/go/x/crypto/+/v0.61.0:LICENSE)
 
 ```
 Copyright 2009 The Go Authors.
@@ -2911,8 +2911,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## golang.org/x/net/html
 
 * Name: golang.org/x/net/html
-* Version: v0.62.0
-* License: [BSD-3-Clause](https://cs.opensource.google/go/x/net/+/v0.62.0:LICENSE)
+* Version: v0.65.0
+* License: [BSD-3-Clause](https://cs.opensource.google/go/x/net/+/v0.65.0:LICENSE)
 
 ```
 Copyright 2009 The Go Authors.
@@ -3016,8 +3016,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## golang.org/x/sys
 
 * Name: golang.org/x/sys
-* Version: v0.50.0
-* License: [BSD-3-Clause](https://cs.opensource.google/go/x/sys/+/v0.50.0:LICENSE)
+* Version: v0.51.0
+* License: [BSD-3-Clause](https://cs.opensource.google/go/x/sys/+/v0.51.0:LICENSE)
 
 ```
 Copyright 2009 The Go Authors.
@@ -3051,8 +3051,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## golang.org/x/text
 
 * Name: golang.org/x/text
-* Version: v0.44.0
-* License: [BSD-3-Clause](https://cs.opensource.google/go/x/text/+/v0.44.0:LICENSE)
+* Version: v0.45.0
+* License: [BSD-3-Clause](https://cs.opensource.google/go/x/text/+/v0.45.0:LICENSE)
 
 ```
 Copyright 2009 The Go Authors.
